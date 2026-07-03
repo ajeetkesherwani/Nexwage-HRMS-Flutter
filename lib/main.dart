@@ -41,7 +41,7 @@ class MyApp extends StatelessWidget {
       ],
       child: MaterialApp(
         debugShowCheckedModeBanner: false,
-        title: 'Nex Wage',
+        title: 'Nex Wagess',
         theme: ThemeData(
           colorScheme: ColorScheme.fromSeed(seedColor: ColorResource.button1),
         ),
