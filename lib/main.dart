@@ -45,7 +45,8 @@ class MyApp extends StatelessWidget {
         theme: ThemeData(
           colorScheme: ColorScheme.fromSeed(seedColor: ColorResource.button1),
         ),
-        home: const SplashScreen(),
+       home: const SplashScreen(),
+        //home: const TestScreen(),
       ),
     );
   }

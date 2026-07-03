@@ -237,7 +237,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       child: Center(child:  LinearProgressIndicator(
                         color: ColorResource.button1,
                         minHeight: 2,
-                      )),
+                      )
+                      ),
                     ),
                 ],
               ),
