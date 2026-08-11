@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:package_info_plus/package_info_plus.dart';
-
+import 'package:fluttertoast/fluttertoast.dart';
 import '../model/version_model.dart';
 import '../repo/version_repo.dart';
 

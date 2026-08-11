@@ -28,9 +28,12 @@ class Data {
   List<Sessions>? sessions;
   Sessions? latest;
   List<WeeklySummary>? weeklySummary;
+  String? office_address;
 
   Data(
-      {this.date,
+      {
+        this.date,
+        this.office_address,
         this.isPunchedIn,
         this.sessions,
         this.latest,
@@ -38,6 +41,7 @@ class Data {
 
   Data.fromJson(Map<String, dynamic> json) {
     date = json['date'];
+    office_address = json['office_address'];
     isPunchedIn = json['is_punched_in'];
     if (json['sessions'] != null) {
       sessions = <Sessions>[];
@@ -58,6 +62,7 @@ class Data {
   Map<String, dynamic> toJson() {
     final Map<String, dynamic> data = new Map<String, dynamic>();
     data['date'] = this.date;
+    data['office_address'] = this.office_address;
     data['is_punched_in'] = this.isPunchedIn;
     if (this.sessions != null) {
       data['sessions'] = this.sessions!.map((v) => v.toJson()).toList();

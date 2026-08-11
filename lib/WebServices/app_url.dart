@@ -5,7 +5,8 @@ class AppUrl {
 
 
  //live
- static const String baseUrl = 'https://teknikoglobal.in/other/nexwage';
+ //static const String baseUrl = 'https://teknikoglobal.in/other/nexwage';
+ static const String baseUrl = 'http://hrms.nexwage.com';
 
 
   static const String sendOtp = '$baseUrl/api/employee/login';

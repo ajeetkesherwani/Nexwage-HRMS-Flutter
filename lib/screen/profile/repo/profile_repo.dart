@@ -447,6 +447,45 @@ class ProfileRepository {
   //Post Profile Details
 
 
+  // Future<PostProfileDataModel> postProfileDetails({
+  //   required String first_name,
+  //   required String last_name,
+  //   File? profile_photo,
+  //   String? oldProfileImage,
+  // }) async {
+  //   final url = AppUrl.getProfile;
+  //
+  //   try {
+  //     final fields = {
+  //       "first_name": first_name,
+  //       "last_name": last_name,
+  //     };
+  //
+  //     if (profile_photo == null && oldProfileImage != null) {
+  //       fields["attachment"] = oldProfileImage;
+  //     }
+  //     final files = <String, File>{};
+  //     if (profile_photo != null) {
+  //       files["attachment"] = profile_photo;
+  //     }
+  //     if (kDebugMode) {
+  //       log(" Fields => $fields");
+  //       log(" Files => ${files.keys}");
+  //     }
+  //
+  //     final response =
+  //     await _apiService.postMultipartApiWithToken(
+  //       url: url,
+  //       fields: fields,
+  //       files: files,
+  //     );
+  //     return PostProfileDataModel.fromJson(response);
+  //   } catch (e) {
+  //     log(" experience API Error => $e");
+  //     rethrow;
+  //   }
+  // }
+
   Future<PostProfileDataModel> postProfileDetails({
     required String first_name,
     required String last_name,
@@ -456,21 +495,43 @@ class ProfileRepository {
     final url = AppUrl.getProfile;
 
     try {
-      final fields = {
+      final fields = <String, String>{
         "first_name": first_name,
         "last_name": last_name,
       };
 
-      if (profile_photo == null && oldProfileImage != null) {
+      // Old image URL/path
+      if (profile_photo == null &&
+          oldProfileImage != null &&
+          oldProfileImage.isNotEmpty) {
         fields["attachment"] = oldProfileImage;
       }
+
       final files = <String, File>{};
+
+      // New image
       if (profile_photo != null) {
         files["attachment"] = profile_photo;
       }
+
       if (kDebugMode) {
-        log(" Fields => $fields");
-        log(" Files => ${files.keys}");
+        log("====================================");
+        log("PROFILE UPDATE");
+        log("URL => $url");
+        log("Fields => $fields");
+        log("Files => ${files.keys}");
+
+        if (profile_photo != null) {
+          final sizeInBytes = await profile_photo.length();
+          final sizeInMb = sizeInBytes / (1024 * 1024);
+
+          log("File => ${profile_photo.path}");
+          log(
+            "File Size => ${sizeInMb.toStringAsFixed(2)} MB",
+          );
+        }
+
+        log("====================================");
       }
 
       final response =
@@ -479,9 +540,10 @@ class ProfileRepository {
         fields: fields,
         files: files,
       );
+
       return PostProfileDataModel.fromJson(response);
     } catch (e) {
-      log(" experience API Error => $e");
+      log("Profile API Error => $e");
       rethrow;
     }
   }
