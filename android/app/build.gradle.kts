@@ -12,23 +12,23 @@ android {
         applicationId = "com.hrms.nexwage"
         minSdk = flutter.minSdkVersion
         targetSdk = 36
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = 5
+        versionName = "1.0.5"
     }
 
-//    signingConfigs {
-//        create("release") {
-//            storeFile = file("/Users/apple/StudioProjects/nexwage/android/app/nexWage.jks")
-//            storePassword = "nex123"
-//            keyAlias = "nexWage"
-//            keyPassword = "nex123"
-//        }
-//    }
+    signingConfigs {
+        create("release") {
+            storeFile = file("nexWage.jks")
+            storePassword = "nex123"
+            keyAlias = "nexWage"
+            keyPassword = "nex123"
+        }
+    }
 
     buildTypes {
         release {
-            //signingConfig = signingConfigs.getByName("release")
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName("release")
+          //  signingConfig = signingConfigs.getByName("debug")
             isMinifyEnabled = true
             isShrinkResources = true
             multiDexEnabled = true
