@@ -834,7 +834,7 @@ class _HomeScreenState extends State<HomeScreen> {
                                     ),
                                   ],
                                 ),
-                                child: BuildCardItem(
+                                child: BuildCardItem(//new file
                                   timer: timerText,
                                   shiftStatus: isPunchedIn ? "ON SHIFT" : "OFF SHIFT",
                                   buttonText: isPunchedIn ? "Clock-Out" : "Clock-In",

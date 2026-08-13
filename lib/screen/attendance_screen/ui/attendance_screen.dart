@@ -649,7 +649,7 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
         return SafeArea(
           top: false,
 
-          child: Scaffold(
+          child: Scaffold(//update
             appBar: CommonAppBar(title: 'Attendance', isBack: false),
             backgroundColor: ColorResource.white,
             body: Stack(
