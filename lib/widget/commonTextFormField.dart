@@ -1,3 +1,4 @@
+
 import 'package:flutter/material.dart';
 import '../util/color/app_colors.dart';
 
@@ -7,6 +8,7 @@ class CommonTextFormField extends StatefulWidget {
   final String? labelText;
   final String? helperText;
   final String? counterText;
+  final String? errorText; // 👈 Bahar se aane wala error
 
   final IconData? prefixIcon;
   final Widget? suffixIcon;
@@ -26,7 +28,7 @@ class CommonTextFormField extends StatefulWidget {
   final int? maxLines;
   final int? minLines;
   final int? maxLength;
-  final bool obscureText; // 👈 use this to enable password field
+  final bool obscureText;
   final bool isDisabled;
   final bool readOnly;
   final bool autofocus;
@@ -43,6 +45,7 @@ class CommonTextFormField extends StatefulWidget {
     this.labelText,
     this.helperText,
     this.counterText,
+    this.errorText, // 👈 Added
     this.prefixIcon,
     this.suffixIcon,
     this.customSuffix,
@@ -58,7 +61,7 @@ class CommonTextFormField extends StatefulWidget {
     this.maxLines = 1,
     this.minLines,
     this.maxLength,
-    this.obscureText = false, // 👈 default false
+    this.obscureText = false,
     this.isDisabled = false,
     this.readOnly = false,
     this.autofocus = false,
@@ -73,19 +76,17 @@ class CommonTextFormField extends StatefulWidget {
 }
 
 class _CommonTextFormFieldState extends State<CommonTextFormField> {
-  String? errorText;
+  String? internalErrorText;
 
   late FocusNode _focusNode;
   bool isFocused = false;
-
-  bool _obscureText = false; // 👈 local state
+  bool _obscureText = false;
 
   @override
   void initState() {
     super.initState();
     _focusNode = FocusNode();
-
-    _obscureText = widget.obscureText; // 👈 init from widget
+    _obscureText = widget.obscureText;
 
     _focusNode.addListener(() {
       setState(() {
@@ -121,8 +122,10 @@ class _CommonTextFormFieldState extends State<CommonTextFormField> {
 
   @override
   Widget build(BuildContext context) {
-    final Color effectiveBorderColor =
-    errorText != null
+    // Bahar se aane wala error priority lega
+    final String? effectiveError = widget.errorText ?? internalErrorText;
+
+    final Color effectiveBorderColor = effectiveError != null
         ? Colors.red
         : isFocused
         ? ColorResource.button1
@@ -139,7 +142,7 @@ class _CommonTextFormFieldState extends State<CommonTextFormField> {
         const SizedBox(height: 5),
 
         Container(
-          height: widget.maxLines! > 1 ? null : widget.height, // 👈 FIX
+          height: widget.maxLines! > 1 ? null : widget.height,
           decoration: BoxDecoration(
             color: widget.backgroundColor,
             border: Border.all(color: effectiveBorderColor, width: 1.2),
@@ -152,27 +155,24 @@ class _CommonTextFormFieldState extends State<CommonTextFormField> {
             keyboardType: widget.keyboardType,
             textInputAction: widget.textInputAction,
             maxLines: widget.maxLines,
-            minLines: widget.maxLines! > 1 ? widget.maxLines : widget.minLines, // 👈 FIX
+            minLines: widget.maxLines! > 1 ? widget.maxLines : widget.minLines,
             maxLength: widget.maxLength,
             obscureText: _obscureText,
             enabled: !widget.isDisabled,
             readOnly: widget.readOnly || widget.isDisabled,
             autofocus: widget.autofocus,
             onTap: widget.isDisabled ? () {} : widget.onTap,
-            onFieldSubmitted:
-            widget.isDisabled ? null : widget.onFieldSubmitted,
+            onFieldSubmitted: widget.isDisabled ? null : widget.onFieldSubmitted,
             onSaved: widget.onSaved,
             onChanged: (value) {
               setState(() {
-                errorText = _getValidator(value);
+                internalErrorText = _getValidator(value);
               });
               widget.onChanged?.call(value);
             },
             style: TextStyle(
               fontSize: 14,
-              color: widget.isDisabled
-                  ? Colors.grey.shade600
-                  : Colors.black,
+              color: widget.isDisabled ? Colors.grey.shade600 : Colors.black,
             ),
             decoration: InputDecoration(
               hintText: widget.hintText,
@@ -183,12 +183,13 @@ class _CommonTextFormFieldState extends State<CommonTextFormField> {
                   ? Icon(
                 widget.prefixIcon,
                 size: 20,
-                color: widget.isDisabled
+                color: effectiveError != null
+                    ? Colors.red
+                    : widget.isDisabled
                     ? Colors.grey.shade500
                     : Colors.black54,
               )
                   : null,
-
               suffixIcon: widget.obscureText
                   ? IconButton(
                 icon: Icon(
@@ -203,7 +204,6 @@ class _CommonTextFormFieldState extends State<CommonTextFormField> {
                 },
               )
                   : widget.customSuffix ?? widget.suffixIcon,
-
               border: InputBorder.none,
               contentPadding: const EdgeInsets.symmetric(
                 horizontal: 14,
@@ -213,11 +213,10 @@ class _CommonTextFormFieldState extends State<CommonTextFormField> {
           ),
         ),
 
-        /// ERROR TEXT
-        if (errorText != null) ...[
+        if (effectiveError != null) ...[
           const SizedBox(height: 4),
           Text(
-            errorText!,
+            effectiveError,
             style: const TextStyle(color: Colors.red, fontSize: 12),
           ),
         ],

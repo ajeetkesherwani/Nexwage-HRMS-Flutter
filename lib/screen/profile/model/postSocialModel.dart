@@ -1,6 +1,6 @@
 class PostSocialModel {
   bool? status;
-  String? message;
+  var message;
   Data? data;
 
   PostSocialModel({this.status, this.message, this.data});
@@ -23,47 +23,47 @@ class PostSocialModel {
 }
 
 class Data {
-  int? id;
-  String? onSiteAttendance;
-  String? firstName;
-  String? lastName;
-  String? staffId;
-  String? oldEmpId;
-  String? email;
-  String? contactNo;
-  String? dateOfBirth;
-  String? gender;
-  int? officeShiftId;
-  int? companyId;
-  int? departmentId;
-  int? designationId;
-  int? reportingTo;
-  String? locationId;
-  int? roleUsersId;
-  String? statusId;
-  String? joiningDate;
-  String? exitDate;
-  String? maritalStatus;
-  String? address;
-  String? city;
-  String? state;
-  String? country;
-  String? zipCode;
-  String? cv;
-  String? skypeId;
-  String? fbId;
-  String? twitterId;
-  String? linkedInId;
-  String? whatsappId;
-  int? basicSalary;
-  String? payslipType;
-  String? attendanceType;
-  String? pensionType;
-  int? pensionAmount;
-  int? isActive;
-  String? createdAt;
-  String? updatedAt;
-  String? profilePhoto;
+  var id;
+  var onSiteAttendance;
+  var firstName;
+  var lastName;
+  var staffId;
+  var oldEmpId;
+  var email;
+  var contactNo;
+  var dateOfBirth;
+  var gender;
+  var officeShiftId;
+  var companyId;
+  var departmentId;
+  var designationId;
+  var reportingTo;
+  var locationId;
+  var roleUsersId;
+  var statusId;
+  var joiningDate;
+  var exitDate;
+  var maritalStatus;
+  var address;
+  var city;
+  var state;
+  var country;
+  var zipCode;
+  var cv;
+  var skypeId;
+  var fbId;
+  var twitterId;
+  var linkedInId;
+  var whatsappId;
+  var basicSalary;
+  var payslipType;
+  var attendanceType;
+  var pensionType;
+  var pensionAmount;
+  var isActive;
+  var createdAt;
+  var updatedAt;
+  var profilePhoto;
 
   Data(
       {this.id,

@@ -1268,6 +1268,69 @@ class NetworkApiServices extends BaseApiServices {
     return responseJson;
   }
 
+
+  @override
+  Future<dynamic> postMultipartWithFiles({
+    required String url,
+    Map<String, String>? fields,
+    Map<String, File>? files,
+  }) async {
+    SharedPreferences pref = await SharedPreferences.getInstance();
+    var token = pref.getString("auth_token") ?? pref.getString("token");
+
+    if (kDebugMode) {
+      log("Url=>>> $url");
+      log("body=>>> $fields");
+      log("files=>>> ${files?.keys}");
+      log("Token=>> $token");
+    }
+
+    var headers = {
+      'Authorization': 'Bearer $token',
+      'Accept': 'application/json',
+    };
+
+    dynamic responseJson;
+
+    try {
+      var request = http.MultipartRequest('POST', Uri.parse(url));
+
+      if (fields != null) {
+        request.fields.addAll(fields);
+      }
+
+      if (files != null && files.isNotEmpty) {
+        for (var entry in files.entries) {
+          request.files.add(
+            http.MultipartFile.fromBytes(
+              entry.key,
+              await entry.value.readAsBytes(),
+              filename: entry.value.path.split('/').last,
+            ),
+          );
+        }
+      }
+
+      request.headers.addAll(headers);
+
+      var streamedResponse = await request.send();
+      var responded = await http.Response.fromStream(streamedResponse);
+      responseJson = returnResponse(responded);
+    } on SocketException {
+      throw Exception("No Internet Connection");
+    } on HttpException {
+      throw Exception("Something went wrong");
+    } on FormatException {
+      throw Exception("Bad response format");
+    }
+
+    if (kDebugMode) {
+      log("ApiResponse=>>> of $url \n $responseJson");
+    }
+
+    return responseJson;
+  }
+
 }
   dynamic returnResponse(http.Response response) {
   switch (response.statusCode) {

@@ -10,6 +10,7 @@ import 'package:nexwage/widget/navigator_method.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../../../../widget/custom_tost.dart';
 import '../../../../add_qualification/ui/add_qualification.dart';
 import '../../../../change_password/ui/change_password.dart';
 import '../../../../document/ui/document_downloadscreen.dart';
@@ -61,10 +62,16 @@ class _GeneralScreenState extends State<GeneralScreen> {
     "address": "",
   };
 
+
+
+
   Future<void> openSocialLink(String? url, BuildContext context) async {
+    // 1. Agar link null ya empty hai
     if (url == null || url.trim().isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text("Link not available")),
+      CustomToast.show(
+        context,
+        message: "Link not available",
+        type: ToastType.warning,
       );
       return;
     }
@@ -82,17 +89,27 @@ class _GeneralScreenState extends State<GeneralScreen> {
         mode: LaunchMode.externalApplication,
       );
 
+      // 2. Agar application ya browser open nahi hua
       if (!launched) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text("Could not open link")),
+        if (!context.mounted) return;
+        CustomToast.show(
+          context,
+          message: "Could not open link",
+          type: ToastType.error,
         );
       }
     } catch (e) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text("Invalid or unsupported link")),
+      // 3. Invalid URL ya parse fail hone par
+      if (!context.mounted) return;
+      CustomToast.show(
+        context,
+        message: "Invalid or unsupported link",
+        type: ToastType.error,
       );
     }
   }
+
+
   String maskAccountNumber(String accountNumber) {
     if (accountNumber.isEmpty) return "";
 
@@ -351,7 +368,7 @@ class _GeneralScreenState extends State<GeneralScreen> {
                                 child: Icon(Icons.add, color: ColorResource.gray),
                               ),
                               CustomText(
-                                'Add',
+                                'Edit',
                                 size: 10,
                               )
                             ],
@@ -595,44 +612,153 @@ class _GeneralScreenState extends State<GeneralScreen> {
               ),
               SizedBox(height: 10,),
               //Work Experience
+              // Container(
+              //   padding: const EdgeInsets.all(16),
+              //   decoration: BoxDecoration(
+              //     border: Border.all(color: Color(0xFFE2E8F0)),
+              //     borderRadius: BorderRadius.circular(8),
+              //   ),child: Column(
+              //   crossAxisAlignment: CrossAxisAlignment.start,
+              //   children: [
+              //     Row(
+              //       children: [
+              //         CustomImageView(
+              //           imagePath: AppImages.work,
+              //           height: 20,
+              //           width: 20,
+              //         ),
+              //         SizedBox(width: 5,),
+              //         CustomText(
+              //           'Work Experience',
+              //           size: 16,
+              //           weight: FontWeight.w700,
+              //           color: ColorResource.black,
+              //         ),
+              //         Spacer(),
+              //         GestureDetector(
+              //           onTap: (){
+              //             navPush(context: context, action: WorkExperience());
+              //           },
+              //           child: CustomText(
+              //             'Add',
+              //             size: 14,
+              //             weight: FontWeight.w600,
+              //             color: ColorResource.button1,
+              //           ),
+              //         )
+              //       ],
+              //     ),
+              //     SizedBox(height: 10,),
+              //     Builder(
+              //         builder: (context) {
+              //           final experienceList =
+              //               profileProvider.experienceGetAllDataModel?.data ?? [];
+              //
+              //           if (experienceList.isEmpty) {
+              //             return Center(
+              //               child: CustomText(
+              //                 "No Experience available",
+              //                 size: 14,
+              //                 weight: FontWeight.w400,
+              //                 color: ColorResource.gray,
+              //               ),
+              //             );
+              //           }
+              //
+              //           return ListView.builder(
+              //             shrinkWrap: true,
+              //             physics: const NeverScrollableScrollPhysics(),
+              //            // itemCount: experienceList.length,
+              //             itemCount: 2,
+              //             itemBuilder: (context, index) {
+              //               final item = experienceList[index];
+              //
+              //               return Padding(
+              //                 padding: const EdgeInsets.only(bottom: 12),
+              //                 child: Column(
+              //                   crossAxisAlignment: CrossAxisAlignment.start,
+              //                   children: [
+              //                     CustomText(
+              //                      item.post ?? "",
+              //                       size: 14,
+              //                       weight: FontWeight.w700,
+              //                       color: ColorResource.black,
+              //                     ),
+              //                     CustomText(
+              //                       "${item.companyName ?? ""} • ${item.fromYear?.split('-').last} - ${item.toYear?.split('-').last} ",
+              //                       //'TechCorp Solutions • 2015 - 2018',
+              //                       size: 12,
+              //                       weight: FontWeight.w400,
+              //                       color: ColorResource.gray,
+              //                     )
+              //                   ],
+              //                 ),
+              //               );
+              //             },
+              //           );
+              //         }
+              //     ),
+              //     SizedBox(height: 10,),
+              //     Row(
+              //       mainAxisAlignment: MainAxisAlignment.end,
+              //       children: [
+              //         GestureDetector(
+              //           onTap: (){
+              //             navPush(context: context, action: WorkExperienceViewAllScreen());
+              //           },
+              //           child: CustomText(
+              //             'View All',
+              //             size: 14,
+              //             weight: FontWeight.w700,
+              //             color: ColorResource.button1,
+              //           ),
+              //         )
+              //       ],
+              //     )
+              //   ],
+              // ),
+              // ),
+
+          // Work Experience
               Container(
                 padding: const EdgeInsets.all(16),
                 decoration: BoxDecoration(
-                  border: Border.all(color: Color(0xFFE2E8F0)),
+                  border: Border.all(color: const Color(0xFFE2E8F0)),
                   borderRadius: BorderRadius.circular(8),
-                ),child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      CustomImageView(
-                        imagePath: AppImages.work,
-                        height: 20,
-                        width: 20,
-                      ),
-                      SizedBox(width: 5,),
-                      CustomText(
-                        'Work Experience',
-                        size: 16,
-                        weight: FontWeight.w700,
-                        color: ColorResource.black,
-                      ),
-                      Spacer(),
-                      GestureDetector(
-                        onTap: (){
-                          navPush(context: context, action: WorkExperience());
-                        },
-                        child: CustomText(
-                          'Add',
-                          size: 14,
-                          weight: FontWeight.w600,
-                          color: ColorResource.button1,
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        CustomImageView(
+                          imagePath: AppImages.work,
+                          height: 20,
+                          width: 20,
                         ),
-                      )
-                    ],
-                  ),
-                  SizedBox(height: 10,),
-                  Builder(
+                        const SizedBox(width: 5),
+                        CustomText(
+                          'Work Experience',
+                          size: 16,
+                          weight: FontWeight.w700,
+                          color: ColorResource.black,
+                        ),
+                        const Spacer(),
+                        GestureDetector(
+                          onTap: () {
+                            navPush(context: context, action: const WorkExperience());
+                          },
+                          child: CustomText(
+                            'Add',
+                            size: 14,
+                            weight: FontWeight.w600,
+                            color: ColorResource.button1,
+                          ),
+                        )
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    Builder(
                       builder: (context) {
                         final experienceList =
                             profileProvider.experienceGetAllDataModel?.data ?? [];
@@ -648,13 +774,25 @@ class _GeneralScreenState extends State<GeneralScreen> {
                           );
                         }
 
+                        // ✅ FIX: List length aur 2 me se jo chota hoga wahi count banega
+                        // Agar 1 item hai to count 1 hoga, agar 5 items hain to count 2 hoga
+                        final int displayCount = experienceList.length > 2 ? 2 : experienceList.length;
+
                         return ListView.builder(
                           shrinkWrap: true,
                           physics: const NeverScrollableScrollPhysics(),
-                         // itemCount: experienceList.length,
-                          itemCount: 2,
+                          itemCount: displayCount, // 👈 Safe count
                           itemBuilder: (context, index) {
                             final item = experienceList[index];
+
+                            // Safe year extraction
+                            final fromYear = (item.fromYear != null && item.fromYear!.contains('-'))
+                                ? item.fromYear!.split('-').last
+                                : (item.fromYear ?? '');
+
+                            final toYear = (item.toYear != null && item.toYear!.contains('-'))
+                                ? item.toYear!.split('-').last
+                                : (item.toYear ?? '');
 
                             return Padding(
                               padding: const EdgeInsets.only(bottom: 12),
@@ -662,14 +800,14 @@ class _GeneralScreenState extends State<GeneralScreen> {
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   CustomText(
-                                   item.post ?? "",
+                                    item.post ?? "",
                                     size: 14,
                                     weight: FontWeight.w700,
                                     color: ColorResource.black,
                                   ),
+                                  const SizedBox(height: 2),
                                   CustomText(
-                                    "${item.companyName ?? ""} • ${item.fromYear?.split('-').last} - ${item.toYear?.split('-').last} ",
-                                    //'TechCorp Solutions • 2015 - 2018',
+                                    "${item.companyName ?? ""} • $fromYear - $toYear",
                                     size: 12,
                                     weight: FontWeight.w400,
                                     color: ColorResource.gray,
@@ -679,27 +817,27 @@ class _GeneralScreenState extends State<GeneralScreen> {
                             );
                           },
                         );
-                      }
-                  ),
-                  SizedBox(height: 10,),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.end,
-                    children: [
-                      GestureDetector(
-                        onTap: (){
-                          navPush(context: context, action: WorkExperienceViewAllScreen());
-                        },
-                        child: CustomText(
-                          'View All',
-                          size: 14,
-                          weight: FontWeight.w700,
-                          color: ColorResource.button1,
-                        ),
-                      )
-                    ],
-                  )
-                ],
-              ),
+                      },
+                    ),
+                    const SizedBox(height: 10),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.end,
+                      children: [
+                        GestureDetector(
+                          onTap: () {
+                            navPush(context: context, action: const WorkExperienceViewAllScreen());
+                          },
+                          child: CustomText(
+                            'View All',
+                            size: 14,
+                            weight: FontWeight.w700,
+                            color: ColorResource.button1,
+                          ),
+                        )
+                      ],
+                    )
+                  ],
+                ),
               ),
               SizedBox(height: 10,),
               //Bank Account
@@ -824,6 +962,10 @@ class _GeneralScreenState extends State<GeneralScreen> {
                   CommonTextFormField(
                     obscureText: true,
                     hintText: 'Enter New Password',
+                    readOnly: true,
+                    onTap: (){
+                      navPush(context: context, action: ChangePassword());
+                    },
 
                   ),
                   SizedBox(height: 10,),

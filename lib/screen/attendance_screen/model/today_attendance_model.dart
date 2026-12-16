@@ -1,6 +1,6 @@
 class TodayAttendanceModel {
-  bool? status;
-  String? message;
+  var status;
+  var message;
   Data? data;
 
   TodayAttendanceModel({this.status, this.message, this.data});
@@ -23,12 +23,12 @@ class TodayAttendanceModel {
 }
 
 class Data {
-  String? date;
-  bool? isPunchedIn;
+  var date;
+  var isPunchedIn;
   List<Sessions>? sessions;
   Sessions? latest;
   List<WeeklySummary>? weeklySummary;
-  String? office_address;
+  var office_address;
 
   Data(
       {
@@ -79,19 +79,19 @@ class Data {
 }
 
 class Sessions {
-  int? id;
-  String? clockIn;
-  String? clockOut;
-  int? clockInOut;
-  String? timeLate;
-  String? earlyLeaving;
-  String? totalWork;
-  String? overtimeHours;
-  String? overtimeStatus;
-  bool? isOffDay;
-  bool? workedOnLeave;
-  int? isOutsideLocation;
-  String? attendanceStatus;
+  var id;
+  var clockIn;
+  var clockOut;
+  var clockInOut;
+  var timeLate;
+  var earlyLeaving;
+  var totalWork;
+  var overtimeHours;
+  var overtimeStatus;
+  var isOffDay;
+  var workedOnLeave;
+  var isOutsideLocation;
+  var attendanceStatus;
 
   Sessions(
       {this.id,
@@ -144,12 +144,12 @@ class Sessions {
 }
 
 class WeeklySummary {
-  String? date;
-  String? day;
-  bool? isPresent;
-  bool? isAbsent;
-  bool? isLeave;
-  bool? isOfficeOff;
+  var date;
+  var day;
+  var isPresent;
+  var isAbsent;
+  var isLeave;
+  var isOfficeOff;
 
   WeeklySummary(
       {this.date,

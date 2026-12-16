@@ -1,6 +1,6 @@
 // class GetProfileModel {
-//   bool? status;
-//   String? message;
+//   var status;
+//   var message;
 //   Data? data;
 //
 //   GetProfileModel({this.status, this.message, this.data});
@@ -23,32 +23,32 @@
 // }
 //
 // class Data {
-//   int? id;
-//   String? fullName;
-//   String? firstName;
-//   String? lastName;
-//   String? email;
-//   String? profilePhoto;
-//   String? staffId;
-//   String? phone;
-//   String? gender;
-//   String? dateOfBirth;
-//   String? address;
-//   String? dateOfBirthFormatted;
-//   String? maritalStatus;
-//   String? bloodGrp;
-//   String? skypeId;
-//   String? fbId;
-//   String? twitterId;
-//   String? linkedInId;
-//   String? whatsappId;
+//   var id;
+//   var fullName;
+//   var firstName;
+//   var lastName;
+//   var email;
+//   var profilePhoto;
+//   var staffId;
+//   var phone;
+//   var gender;
+//   var dateOfBirth;
+//   var address;
+//   var dateOfBirthFormatted;
+//   var maritalStatus;
+//   var bloodGrp;
+//   var skypeId;
+//   var fbId;
+//   var twitterId;
+//   var linkedInId;
+//   var whatsappId;
 //   Department? department;
 //   Designation? designation;
 //   Company? company;
 //   OfficeShift? officeShift;
-//   String? locationId;
-//   int? isActive;
-//   String? joiningDate;
+//   var locationId;
+//   var isActive;
+//   var joiningDate;
 //
 //   Data(
 //       {this.id,
@@ -155,8 +155,8 @@
 // }
 //
 // class Department {
-//   int? id;
-//   String? departmentName;
+//   var id;
+//   var departmentName;
 //
 //   Department({this.id, this.departmentName});
 //
@@ -174,8 +174,8 @@
 // }
 //
 // class Designation {
-//   int? id;
-//   String? designationName;
+//   var id;
+//   var designationName;
 //
 //   Designation({this.id, this.designationName});
 //
@@ -193,8 +193,8 @@
 // }
 //
 // class Company {
-//   int? id;
-//   String? companyName;
+//   var id;
+//   var companyName;
 //
 //   Company({this.id, this.companyName});
 //
@@ -212,8 +212,8 @@
 // }
 //
 // class OfficeShift {
-//   int? id;
-//   String? shiftName;
+//   var id;
+//   var shiftName;
 //
 //   OfficeShift({this.id, this.shiftName});
 //
@@ -232,8 +232,8 @@
 
 
 class GetProfileModel {
-  bool? status;
-  String? message;
+  var status;
+  var message;
   Data? data;
 
   GetProfileModel({this.status, this.message, this.data});
@@ -256,32 +256,32 @@ class GetProfileModel {
 }
 
 class Data {
-  int? id;
-  String? fullName;
-  String? firstName;
-  String? lastName;
-  String? email;
-  String? profilePhoto;
-  String? staffId;
-  String? phone;
-  String? gender;
-  String? dateOfBirth;
-  String? address;
-  String? dateOfBirthFormatted;
-  String? maritalStatus;
-  String? bloodGrp;
-  String? skypeId;
-  String? fbId;
-  String? twitterId;
-  String? linkedInId;
-  String? whatsappId;
+  var id;
+  var fullName;
+  var firstName;
+  var lastName;
+  var email;
+  var profilePhoto;
+  var staffId;
+  var phone;
+  var gender;
+  var dateOfBirth;
+  var address;
+  var dateOfBirthFormatted;
+  var maritalStatus;
+  var bloodGrp;
+  var skypeId;
+  var fbId;
+  var twitterId;
+  var linkedInId;
+  var whatsappId;
   Department? department;
   Designation? designation;
   Company? company;
   OfficeShift? officeShift;
   dynamic locationId; // can be null / int / String
-  bool? isActive;
-  String? joiningDate;
+  var isActive;
+  var joiningDate;
 
   Data({
     this.id,
@@ -394,8 +394,8 @@ class Data {
 }
 
 class Department {
-  int? id;
-  String? departmentName;
+  var id;
+  var departmentName;
 
   Department({this.id, this.departmentName});
 
@@ -413,8 +413,8 @@ class Department {
 }
 
 class Designation {
-  int? id;
-  String? designationName;
+  var id;
+  var designationName;
 
   Designation({this.id, this.designationName});
 
@@ -432,8 +432,8 @@ class Designation {
 }
 
 class Company {
-  int? id;
-  String? companyName;
+  var id;
+  var companyName;
 
   Company({this.id, this.companyName});
 
@@ -451,8 +451,8 @@ class Company {
 }
 
 class OfficeShift {
-  int? id;
-  String? shiftName;
+  var id;
+  var shiftName;
 
   OfficeShift({this.id, this.shiftName});
 

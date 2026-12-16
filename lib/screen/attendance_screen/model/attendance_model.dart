@@ -1,6 +1,6 @@
 class AttendanceModel {
-  bool? status;
-  String? message;
+  var status;
+  var message;
   Data? data;
 
   AttendanceModel({this.status, this.message, this.data});
@@ -22,13 +22,13 @@ class AttendanceModel {
   }
 }
 class Data {
-  int? attendanceId;
-  String? status;
-  String? punchInTime;
-  String? attendanceDate;
+  var attendanceId;
+  var status;
+  var punchInTime;
+  var attendanceDate;
   Shift? shift;
   Flags? flags;
-  int? distanceFromOffice; // ✅ FIXED
+  var distanceFromOffice; // ✅ FIXED
 
   Data({
     this.attendanceId,
@@ -78,8 +78,8 @@ class Data {
 
 
 class Shift {
-  String? start;
-  String? end;
+  var start;
+  var end;
 
   Shift({this.start, this.end});
 
@@ -97,12 +97,12 @@ class Shift {
 }
 
 class Flags {
-  bool? isLate;
-  bool? isOutsideLocation;
-  bool? isOffDay;
-  bool? workedOnLeave;
-  bool? isHalfDayLeave;
-  bool? spoofSuspected;
+  var isLate;
+  var isOutsideLocation;
+  var isOffDay;
+  var workedOnLeave;
+  var isHalfDayLeave;
+  var spoofSuspected;
 
   Flags(
       {this.isLate,

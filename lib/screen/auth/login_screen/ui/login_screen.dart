@@ -1,3 +1,4 @@
+
 import 'package:flutter/material.dart';
 import 'package:nexwage/screen/auth/login_screen/provider/login_provider.dart';
 import 'package:nexwage/util/color/app_colors.dart';
@@ -7,7 +8,6 @@ import 'package:nexwage/widget/custom_text.dart';
 import 'package:nexwage/widget/navigator_method.dart';
 import 'package:provider/provider.dart';
 
-import '../../../bottom_bar/ui/bottom_bar_screen.dart';
 import '../../forget_password/ui/forget_password.dart';
 
 class LoginScreen extends StatefulWidget {
@@ -18,9 +18,8 @@ class LoginScreen extends StatefulWidget {
 }
 
 class _LoginScreenState extends State<LoginScreen> {
-  TextEditingController passController = TextEditingController();
-  TextEditingController emailController = TextEditingController();
   bool isChecked = false;
+
   @override
   Widget build(BuildContext context) {
     return Consumer<LoginProvider>(
@@ -33,7 +32,7 @@ class _LoginScreenState extends State<LoginScreen> {
               width: double.infinity,
               clipBehavior: Clip.antiAlias,
               decoration: ShapeDecoration(
-                gradient: LinearGradient(
+                gradient: const LinearGradient(
                   begin: Alignment(0.50, 1.00),
                   end: Alignment(0.50, 0.00),
                   colors: [ColorResource.onBording1, ColorResource.onBording2],
@@ -48,7 +47,7 @@ class _LoginScreenState extends State<LoginScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      SizedBox(height: 100),
+                      const SizedBox(height: 100),
                       Center(
                         child: CustomText(
                           'Welcome Back',
@@ -65,19 +64,19 @@ class _LoginScreenState extends State<LoginScreen> {
                           color: ColorResource.black,
                         ),
                       ),
-                      SizedBox(height: 30),
+                      const SizedBox(height: 30),
                       CustomText(
-                        'Email/ Employee ID',
+                        'UserName/ Employee ID',
                         size: 14,
                         weight: FontWeight.w400,
                         color: ColorResource.black,
                       ),
                       CommonTextFormField(
-                        hintText: 'Enter your email',
+                        hintText: 'Enter your User Name',
                         keyboardType: TextInputType.emailAddress,
                         controller: provider.emailController,
                       ),
-                      SizedBox(height: 20),
+                      const SizedBox(height: 20),
                       CustomText(
                         'Password',
                         size: 14,
@@ -89,7 +88,7 @@ class _LoginScreenState extends State<LoginScreen> {
                         controller: provider.passController,
                         obscureText: true,
                       ),
-                      SizedBox(height: 10),
+                      const SizedBox(height: 10),
                       Row(
                         children: [
                           GestureDetector(
@@ -112,29 +111,28 @@ class _LoginScreenState extends State<LoginScreen> {
                                 borderRadius: BorderRadius.circular(3),
                               ),
                               child: isChecked
-                                  ? Icon(
-                                      Icons.check,
-                                      size: 12,
-                                      color: Colors.white,
-                                    )
+                                  ? const Icon(
+                                Icons.check,
+                                size: 12,
+                                color: Colors.white,
+                              )
                                   : null,
                             ),
                           ),
-
-                          SizedBox(width: 5),
-
+                          const SizedBox(width: 5),
                           CustomText(
                             'Remember Me',
                             size: 12,
                             weight: FontWeight.w400,
                             color: ColorResource.black,
                           ),
-
-                          Spacer(),
-
+                          const Spacer(),
                           GestureDetector(
                             onTap: () {
-                              navPush(context: context, action: ForgetPasswordScreen(),);
+                              navPush(
+                                context: context,
+                                action: const ForgetPasswordScreen(),
+                              );
                             },
                             child: CustomText(
                               'Forget Password?',
@@ -145,12 +143,17 @@ class _LoginScreenState extends State<LoginScreen> {
                           ),
                         ],
                       ),
-                      SizedBox(height: 25),
+                      const SizedBox(height: 25),
+                      // LoginScreen ke andar CommonAppButton me:
+
                       CommonAppButton(
                         text: 'Login',
                         isLoading: provider.loading,
                         onPressed: () {
-                          provider.sendOtpProvider(context);
+                          provider.sendOtpProvider(
+                            context,
+                            isRememberChecked: isChecked, // Checkbox state yahan pass ho rahi hai
+                          );
                         },
                       ),
                     ],

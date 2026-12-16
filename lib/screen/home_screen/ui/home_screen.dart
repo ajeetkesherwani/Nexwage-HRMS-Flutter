@@ -36,39 +36,25 @@ class HomeScreen extends StatefulWidget {
 }
 
 class _HomeScreenState extends State<HomeScreen> {
-  // Timer? _timer;
-  // Duration _duration = Duration();
-  // bool isPunchedIn = false;
-  // String deviceId = "";
-  // @override
-  // void initState() {
-  //   super.initState();
-  //   loadInitialData();
-  // }
 
   Timer? _timer;
   Duration _duration = Duration.zero;
-
   bool isPunchedIn = false;
   bool _isPunchingIn = false;
   bool _isPunchingOut = false;
-
   String deviceId = "";
-
-
-
 
   @override
   void initState() {
     super.initState();
-
     loadInitialData();
-
     WidgetsBinding.instance.addPostFrameCallback((_) {
       restoreShiftAndTimer();
     });
   }
+
   bool _isAttendanceLoading = false;
+
   void loadInitialData() async {
     loadDeviceId();
     final profileProvider = Provider.of<ProfileProvider>(context, listen: false,);
@@ -106,29 +92,22 @@ class _HomeScreenState extends State<HomeScreen> {
   Future<void> restoreShiftAndTimer() async {
     try {
       final prefs = await SharedPreferences.getInstance();
-
       final shiftStart = prefs.getString('shiftStart');
       final shiftEnd = prefs.getString('shiftEnd');
       final punchTimeStr = prefs.getString('punchTime');
-
       if (shiftStart == null ||
           shiftEnd == null ||
           punchTimeStr == null) {
         return;
       }
-
       final punchTime = DateTime.tryParse(punchTimeStr);
-
       if (punchTime == null) {
         await prefs.remove('shiftStart');
         await prefs.remove('shiftEnd');
         await prefs.remove('punchTime');
         return;
       }
-
       final now = DateTime.now();
-
-      // Only restore today's attendance
       if (punchTime.year == now.year &&
           punchTime.month == now.month &&
           punchTime.day == now.day) {
@@ -137,15 +116,11 @@ class _HomeScreenState extends State<HomeScreen> {
           context,
           listen: false,
         );
-
         attendanceProvider.shiftStart = shiftStart;
         attendanceProvider.shiftEnd = shiftEnd;
-
         if (!mounted) return;
-
         setState(() {
           isPunchedIn = true;
-
           if (now.isBefore(punchTime)) {
             _duration = Duration.zero;
           } else {
@@ -166,18 +141,14 @@ class _HomeScreenState extends State<HomeScreen> {
 
   void startTimerFromPunchTime(DateTime punchTime) {
     _timer?.cancel();
-
     if (!mounted) return;
-
     setState(() {
       isPunchedIn = true;
     });
 
     void updateTimer() {
       if (!mounted) return;
-
       final now = DateTime.now();
-
       setState(() {
         if (now.isBefore(punchTime)) {
           _duration = Duration.zero;
@@ -188,7 +159,6 @@ class _HomeScreenState extends State<HomeScreen> {
     }
 
     updateTimer();
-
     _timer = Timer.periodic(
       const Duration(seconds: 1),
           (_) {
@@ -248,7 +218,6 @@ class _HomeScreenState extends State<HomeScreen> {
 
 
   Future<void> getLocationData(BuildContext context) async {
-    // Prevent multiple punch-in API calls
     if (_isPunchingIn) {
       debugPrint("Punch-in already in progress...");
       return;
@@ -262,13 +231,7 @@ class _HomeScreenState extends State<HomeScreen> {
         context,
         listen: false,
       );
-
-      // ============================================================
-      // 1. GET CURRENT LOCATION
-      // ============================================================
-
       final Position? position = await getUserLocation();
-
       if (position == null) {
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
@@ -282,28 +245,11 @@ class _HomeScreenState extends State<HomeScreen> {
 
       final double latitude = position.latitude;
       final double longitude = position.longitude;
-
-      // ============================================================
-      // 2. GET OFFICE LOCATION SETTINGS
-      // ============================================================
-
       final prefs = await SharedPreferences.getInstance();
-
-      final double officeLat =
-          prefs.getDouble('officeLatitude') ?? 0.0;
-
-      final double officeLng =
-          prefs.getDouble('officeLongitude') ?? 0.0;
-
-      final double allowedRadius =
-          prefs.getDouble('attendanceRadius') ?? 100.0;
-
-      final bool allowOutside =
-          prefs.getBool('allowOutsideLocation') ?? false;
-
-      // ============================================================
-      // 3. CALCULATE DISTANCE
-      // ============================================================
+      final double officeLat = prefs.getDouble('officeLatitude') ?? 0.0;
+      final double officeLng = prefs.getDouble('officeLongitude') ?? 0.0;
+      final double allowedRadius = prefs.getDouble('attendanceRadius') ?? 100.0;
+      final bool allowOutside = prefs.getBool('allowOutsideLocation') ?? false;
 
       final double distance = Geolocator.distanceBetween(
         latitude,
@@ -321,10 +267,6 @@ class _HomeScreenState extends State<HomeScreen> {
       debugPrint("DEVICE ID : $deviceId");
       debugPrint("=================================");
 
-      // ============================================================
-      // 4. CHECK OFFICE RADIUS
-      // ============================================================
-
       if (!(allowOutside || distance <= allowedRadius)) {
         if (mounted) {
           ShowDailBox.showOutOfRangeDialog(
@@ -336,75 +278,35 @@ class _HomeScreenState extends State<HomeScreen> {
         return;
       }
 
-      // ============================================================
-      // 5. GET CURRENT DEVICE TIME
-      // ============================================================
-      //
-      // DO NOT use getPublicTime() here.
-      //
-      // Your TimeAPI was returning an old time:
-      //
-      // SERVER TIME = 11:16
-      // PHONE TIME  = 11:40
-      //
-      // Therefore the backend was correctly saving 11:16 because
-      // Flutter was sending 11:16.
-      //
-      // We now use DateTime.now().
-      // ============================================================
-
       final DateTime now = DateTime.now();
-
       final String currentTimestamp =
       now.toIso8601String();
-
       debugPrint("=================================");
       debugPrint("ATTENDANCE TIME");
       debugPrint("DEVICE DATE TIME : $now");
       debugPrint("TIMESTAMP        : $currentTimestamp");
       debugPrint("=================================");
-
-      // ============================================================
-      // 6. PUNCH-IN API
-      // ============================================================
-
       debugPrint("Sending punch-in request...");
 
-      final checkInResponse =
-      await attendanceProvider.PostAttendanceData(
+      final checkInResponse = await attendanceProvider.PostAttendanceData(
         latitude: latitude,
         longitude: longitude,
         device_id: DeviceManager.deviceId,
         timestamp: currentTimestamp,
       );
 
-      // ============================================================
-      // 7. PRINT API RESPONSE
-      // ============================================================
-
       debugPrint("=================================");
       debugPrint("PUNCH-IN API RESPONSE");
-      debugPrint(
-        "BACKEND PUNCH TIME : "
-            "${checkInResponse?.data?.punchInTime}",
-      );
-      debugPrint(
-        "BACKEND DATE : "
-            "${checkInResponse?.data?.attendanceDate}",
-      );
+      debugPrint("BACKEND PUNCH TIME : ""${checkInResponse?.data?.punchInTime}",);
+      debugPrint("BACKEND DATE : ""${checkInResponse?.data?.attendanceDate}",);
       debugPrint("=================================");
 
       if (!mounted) {
         return;
       }
 
-      // ============================================================
-      // 8. SUCCESS
-      // ============================================================
-
       if (attendanceProvider.error == null) {
         final data = checkInResponse?.data;
-
         if (data == null) {
           debugPrint(
             "WARNING: Punch-in response data is null",
@@ -421,13 +323,8 @@ class _HomeScreenState extends State<HomeScreen> {
           return;
         }
 
-        // Backend punch-in time
-        final String punchInTime =
-            data.punchInTime ?? "";
-
-        // Backend shift end time
-        final String shiftEnd =
-            data.shift?.end ?? "18:30:00";
+        final String punchInTime = data.punchInTime ?? "";
+        final String shiftEnd = data.shift?.end ?? "18:30:00";
 
         debugPrint("=================================");
         debugPrint("ATTENDANCE SUCCESS");
@@ -437,9 +334,7 @@ class _HomeScreenState extends State<HomeScreen> {
         debugPrint("=================================");
 
         if (punchInTime.isEmpty) {
-          debugPrint(
-            "WARNING: Backend did not return punchInTime",
-          );
+          debugPrint("WARNING: Backend did not return punchInTime",);
 
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(
@@ -452,40 +347,13 @@ class _HomeScreenState extends State<HomeScreen> {
           return;
         }
 
-        // ==========================================================
-        // 9. SAVE ATTENDANCE DATA
-        // ==========================================================
+        await prefs.setString('shiftStart', punchInTime,);
+        await prefs.setString('shiftEnd', shiftEnd,);
+        await prefs.setString('punchTime', currentTimestamp,);
+        attendanceProvider.shiftStart = punchInTime;
+        attendanceProvider.shiftEnd = shiftEnd;
 
-        await prefs.setString(
-          'shiftStart',
-          punchInTime,
-        );
-
-        await prefs.setString(
-          'shiftEnd',
-          shiftEnd,
-        );
-
-        // Save the exact timestamp that we sent to backend.
-        await prefs.setString(
-          'punchTime',
-          currentTimestamp,
-        );
-
-        // Update provider
-        attendanceProvider.shiftStart =
-            punchInTime;
-
-        attendanceProvider.shiftEnd =
-            shiftEnd;
-
-        // ==========================================================
-        // 10. START TIMER
-        // ==========================================================
-
-        final DateTime? punchDateTime =
-        DateTime.tryParse(currentTimestamp);
-
+        final DateTime? punchDateTime = DateTime.tryParse(currentTimestamp);
         if (punchDateTime != null) {
           startTimerFromPunchTime(
             punchDateTime,
@@ -496,20 +364,10 @@ class _HomeScreenState extends State<HomeScreen> {
                 "$currentTimestamp",
           );
         }
-
-        // ==========================================================
-        // 11. SUCCESS DIALOG
-        // ==========================================================
-
         ShowDailBox.showAttendanceSuccessDialog(
           context,
         );
       }
-
-      // ============================================================
-      // 12. ALREADY PUNCHED
-      // ============================================================
-
       else if (attendanceProvider.error!
           .toLowerCase()
           .contains("already")) {
@@ -533,23 +391,11 @@ class _HomeScreenState extends State<HomeScreen> {
         );
       }
 
-      // ============================================================
-      // 13. API ERROR
-      // ============================================================
-
       else {
-        debugPrint(
-          "=================================",
-        );
-        debugPrint(
-          "PUNCH-IN API ERROR:",
-        );
-        debugPrint(
-          attendanceProvider.error,
-        );
-        debugPrint(
-          "=================================",
-        );
+        debugPrint("=================================",);
+        debugPrint("PUNCH-IN API ERROR:",);
+        debugPrint(attendanceProvider.error,);
+        debugPrint("=================================",);
 
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
@@ -560,25 +406,12 @@ class _HomeScreenState extends State<HomeScreen> {
         );
       }
     } catch (e, stackTrace) {
-      // ============================================================
-      // 14. EXCEPTION
-      // ============================================================
 
-      debugPrint(
-        "=================================",
-      );
-      debugPrint(
-        "PUNCH-IN EXCEPTION",
-      );
-      debugPrint(
-        "ERROR: $e",
-      );
-      debugPrint(
-        "STACK TRACE: $stackTrace",
-      );
-      debugPrint(
-        "=================================",
-      );
+      debugPrint("=================================",);
+      debugPrint("PUNCH-IN EXCEPTION",);
+      debugPrint("ERROR: $e",);
+      debugPrint("STACK TRACE: $stackTrace",);
+      debugPrint("=================================",);
 
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(

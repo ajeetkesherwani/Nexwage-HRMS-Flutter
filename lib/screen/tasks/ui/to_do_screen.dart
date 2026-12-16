@@ -1,8 +1,14 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 import 'package:nexwage/util/color/app_colors.dart';
 import 'package:nexwage/util/image_resource/image_resource.dart';
 import 'package:nexwage/widget/customImageView.dart';
 import 'package:nexwage/widget/custom_text.dart';
+import '../../../widget/three_dot_loader.dart';
+import '../model/task_model.dart';
+import '../provider/taskProvider.dart';
+
+
 class ToDoScreen extends StatefulWidget {
   const ToDoScreen({super.key});
 
@@ -11,149 +17,187 @@ class ToDoScreen extends StatefulWidget {
 }
 
 class _ToDoScreenState extends State<ToDoScreen> {
+  final ScrollController _scrollController = ScrollController();
+
+  @override
+  void initState() {
+    super.initState();
+    _scrollController.addListener(_onScroll);
+  }
+
+  void _onScroll() {
+    if (_scrollController.position.pixels >=
+        _scrollController.position.maxScrollExtent - 150) {
+      context.read<TaskProvider>().loadMore();
+    }
+  }
+
+  @override
+  void dispose() {
+    _scrollController.dispose();
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) {
-    return ListView.builder(
-      itemCount: 10,
-      padding: EdgeInsets.only(bottom: 10),
-      itemBuilder: (context, index) {
-        return Padding(
-          padding: const EdgeInsets.only(bottom: 10),
-          child: toDoCard(
-            title: 'Review Quarter Performance',
-            status: 'HIGH',
-            date: 'Due 24 Oct, 2023',
-            name: 'Daman Singh',
-            assigned: 'MANAGER ASSIGNED',
+    return Consumer<TaskProvider>(
+      builder: (context, provider, child) {
+        if (provider.loading && provider.taskList.isEmpty) {
+          return const Center(child: ThreeDotLoader());
+        }
+
+        if (provider.taskList.isEmpty) {
+          return const Center(
+            child: CustomText(
+              "No tasks found",
+              size: 14,
+              color: ColorResource.grayText,
+            ),
+          );
+        }
+
+        return RefreshIndicator(
+          onRefresh: () async => provider.getTaskApi(isRefresh: true),
+          child: ListView.builder(
+            controller: _scrollController,
+            itemCount: provider.taskList.length + (provider.loadingMore ? 1 : 0),
+            padding: const EdgeInsets.only(bottom: 15),
+            itemBuilder: (context, index) {
+              if (index == provider.taskList.length) {
+                return const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 16),
+                  child: Center(child: CircularProgressIndicator()),
+                );
+              }
+              final task = provider.taskList[index];
+              return Padding(
+                padding: const EdgeInsets.only(bottom: 12),
+                child: toDoCard(task, provider),
+              );
+            },
           ),
         );
       },
     );
   }
-  Widget toDoCard({
-    required String title,
-    required String status,
-    required String date,
-    required String name,
-    required String assigned,
-}){
+
+  Widget toDoCard(Data task, TaskProvider provider) {
+    final isPrimary = task.isPrimary ?? false;
+
     return Container(
-      padding: EdgeInsets.all(15),
+      padding: const EdgeInsets.all(15),
       decoration: ShapeDecoration(
         color: ColorResource.white,
         shape: RoundedRectangleBorder(
-          side: BorderSide(
-            width: 1,
-            color: const Color(0xFFF1F5F9),
-          ),
+          side: const BorderSide(width: 1, color: Color(0xFFF1F5F9)),
           borderRadius: BorderRadius.circular(16),
         ),
-        shadows: [
+        shadows: const [
           BoxShadow(
             color: Color(0x0C000000),
             blurRadius: 2,
             offset: Offset(0, 1),
-            spreadRadius: 0,
           )
         ],
-      ),child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          children: [
-            Container(
-              width: 24,
-              height: 24,
-              decoration: ShapeDecoration(
-                shape: RoundedRectangleBorder(
-                  side: BorderSide(
-                    width: 2,
-                    color: const Color(0xFFCBD5E1),
-                  ),
-                  borderRadius: BorderRadius.circular(6),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: CustomText(
+                  task.taskName ?? 'No Title',
+                  size: 14,
+                  weight: FontWeight.w700,
+                  color: ColorResource.black,
                 ),
               ),
-            ),
-            SizedBox(width: 10,),
-            CustomText(
-              title,
-              size: 14,
-              weight: FontWeight.w700,
-              color: ColorResource.black,
-            ),
-            Spacer(),
-            Container(
-              padding: EdgeInsets.symmetric(horizontal: 7,vertical: 3),
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(12),
-                color: ColorResource.redBackground,
-              ),child: CustomText(
-              status,
-              size: 10,
-              weight: FontWeight.w700,
-              color: ColorResource.red,
-            ),
-            )
-          ],
-        ),
-        SizedBox(height: 10,),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            iconTitle(
+              const SizedBox(width: 8),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(12),
+                  color: isPrimary
+                      ? ColorResource.redBackground
+                      : ColorResource.searchBar,
+                ),
+                child: CustomText(
+                  isPrimary ? 'HIGH' : 'NORMAL',
+                  size: 10,
+                  weight: FontWeight.w700,
+                  color: isPrimary ? ColorResource.red : ColorResource.gray,
+                ),
+              )
+            ],
+          ),
+          const SizedBox(height: 10),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              iconTitle(
                 image: AppImages.caledar,
-                title: date,
-            ),
-            iconTitle(
-              image: AppImages.personImage,
-              title: name,
-            ),
-          ],
-        ),
-        SizedBox(height: 10,),
-        Divider(
-          color: ColorResource.searchBar,
-        ),
-        SizedBox(height: 10,),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            CustomText(
-              assigned,
-              size: 10,
-              weight: FontWeight.w400,
-              color: ColorResource.grayText,
-            ),
-            SizedBox(
-              width: 120,
-              height: 40,
-              child: Stack(
-                children: [
-                  buildAvatar("https://i.pravatar.cc/150?img=1", 0),
-                  buildAvatar("https://i.pravatar.cc/150?img=2", 20),
-                  buildAvatar("https://i.pravatar.cc/150?img=3", 40),
-                ],
+                title: task.endDate != null ? 'Due ${task.endDate}' : 'No Due Date',
               ),
-            ),
-          ],
-        )
-      ],
-    ),
+              iconTitle(
+                image: AppImages.personImage,
+                title: task.project?.title ?? 'General',
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          const Divider(color: ColorResource.searchBar),
+          const SizedBox(height: 10),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              CustomText(
+                task.taskStatus?.toUpperCase() ?? 'PENDING',
+                size: 10,
+                weight: FontWeight.w500,
+                color: ColorResource.grayText,
+              ),
+              GestureDetector(
+                onTap: () {
+                  if (task.id != null) {
+                    provider.updateTaskStatus(
+                      taskId: task.id!,
+                      taskStatus: 'ongoing',
+                     // taskProgress: 10,
+                    );
+                  }
+                },
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(8),
+                    color: ColorResource.button1,
+                  ),
+                  child: const CustomText(
+                    'Start',
+                    size: 12,
+                    weight: FontWeight.w700,
+                    color: ColorResource.white,
+                  ),
+                ),
+              )
+            ],
+          )
+        ],
+      ),
     );
   }
-  Widget iconTitle({
-    required String image,
-    required String title,
-}){
+
+  Widget iconTitle({required String image, required String title}) {
     return Row(
       children: [
         CustomImageView(
-            imagePath: image,
-          height:12,
+          imagePath: image,
+          height: 12,
           width: 12,
           fit: BoxFit.cover,
         ),
-        SizedBox(width: 5,),
+        const SizedBox(width: 5),
         CustomText(
           title,
           size: 10,
@@ -161,23 +205,6 @@ class _ToDoScreenState extends State<ToDoScreen> {
           color: ColorResource.gray,
         )
       ],
-    );
-  }
-  Widget buildAvatar(String imageUrl, double left) {
-    return Positioned(
-      left: left,
-      child: Container(
-        width: 36,
-        height: 36,
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          border: Border.all(color: Colors.white, width: 2),
-          image: DecorationImage(
-            image: NetworkImage(imageUrl),
-            fit: BoxFit.cover,
-          ),
-        ),
-      ),
     );
   }
 }

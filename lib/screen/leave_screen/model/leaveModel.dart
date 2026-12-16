@@ -1,5 +1,5 @@
 class LeaveModel {
-  int? employeeId;
+  var employeeId;
   List<LeaveSummary>? leaveSummary;
   List<LeaveRequests>? leaveRequests;
 
@@ -37,11 +37,11 @@ class LeaveModel {
 }
 
 class LeaveSummary {
-  int? leaveTypeId;
-  String? leaveTypeName;
-  int? allocatedLeaves;
-  int? usedLeaves;
-  int? remainingLeaves;
+  var leaveTypeId;
+  var leaveTypeName;
+  var allocatedLeaves;
+  var usedLeaves;
+  var remainingLeaves;
 
   LeaveSummary(
       {this.leaveTypeId,
@@ -70,13 +70,13 @@ class LeaveSummary {
 }
 
 class LeaveRequests {
-  int? leaveRequestId;
-  String? leaveTypeName;
-  String? fromDate;
-  String? toDate;
-  String? appliedOn;
-  String? status;
-  String? reason;
+  var leaveRequestId;
+  var leaveTypeName;
+  var fromDate;
+  var toDate;
+  var appliedOn;
+  var status;
+  var reason;
 
   LeaveRequests(
       {this.leaveRequestId,

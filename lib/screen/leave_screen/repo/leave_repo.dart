@@ -58,14 +58,58 @@ class LeaveRepository {
     }
   }
 
+  // Future<ApplyLeaveModel> applyLeave({
+  //   required String leave_type_id,
+  //   required String start_date,
+  //   required String end_date,
+  //   required String reason,
+  //   required int is_half_day,
+  //   File? attachment,
+  //   String? oldProfileImage,
+  // }) async {
+  //   final url = AppUrl.applyLeave;
+  //
+  //   try {
+  //     final fields = {
+  //       "leave_type_id": leave_type_id,
+  //       "start_date": start_date,
+  //       "end_date": end_date,
+  //       "reason": reason,
+  //       "is_half_day": is_half_day.toString(),
+  //     };
+  //
+  //     if (attachment == null && oldProfileImage != null) {
+  //       fields["attachment"] = oldProfileImage;
+  //     }
+  //     final files = <String, File>{};
+  //     if (attachment != null) {
+  //       files["attachment"] = attachment;
+  //     }
+  //     if (kDebugMode) {
+  //       log("📤 Fields => $fields");
+  //       log("🖼 Files => ${files.keys}");
+  //     }
+  //
+  //     final response =
+  //     await _apiService.patchMultipartMultiImageApiWithToken(
+  //       url: url,
+  //       fields: fields,
+  //       files: files,
+  //     );
+  //     return ApplyLeaveModel.fromJson(response);
+  //   } catch (e) {
+  //     log(" Apply Leave API Error => $e");
+  //     rethrow;
+  //   }
+  // }
+
   Future<ApplyLeaveModel> applyLeave({
     required String leave_type_id,
     required String start_date,
     required String end_date,
     required String reason,
-    required bool is_half_day,
+    required int is_half_day,
     File? attachment,
-    String? oldProfileImage,
   }) async {
     final url = AppUrl.applyLeave;
 
@@ -78,27 +122,20 @@ class LeaveRepository {
         "is_half_day": is_half_day.toString(),
       };
 
-      if (attachment == null && oldProfileImage != null) {
-        fields["attachment"] = oldProfileImage;
-      }
       final files = <String, File>{};
       if (attachment != null) {
         files["attachment"] = attachment;
       }
-      if (kDebugMode) {
-        log("📤 Fields => $fields");
-        log("🖼 Files => ${files.keys}");
-      }
 
-      final response =
-      await _apiService.patchMultipartMultiImageApiWithToken(
+      final response = await _apiService.postMultipartWithFiles(
         url: url,
         fields: fields,
         files: files,
       );
+
       return ApplyLeaveModel.fromJson(response);
     } catch (e) {
-      log(" Apply Leave API Error => $e");
+      log("Apply Leave API Error => $e");
       rethrow;
     }
   }

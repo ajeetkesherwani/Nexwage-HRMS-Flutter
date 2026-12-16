@@ -6,6 +6,7 @@ class AppUrl {
 
  //live
  //static const String baseUrl = 'https://teknikoglobal.in/other/nexwage';
+ //static const String baseUrl = 'http://hrms.nexwage.com';
  static const String baseUrl = 'http://hrms.nexwage.com';
 
 
@@ -30,6 +31,7 @@ class AppUrl {
   static const String changePassword = '$baseUrl/api/employee/change-password';
   static const String categories = '$baseUrl/api/employee/reimbursements/categories';
   static const String reimbursements = '$baseUrl/api/employee/reimbursements';
+  static const String tasks = '$baseUrl/api/employee/tasks';
 
  static const String getMonthlyAttendance =
      '$baseUrl/api/employee/attendance/calendar';

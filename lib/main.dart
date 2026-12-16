@@ -9,6 +9,7 @@ import 'package:nexwage/screen/leave_screen/provider/leave_provider.dart';
 import 'package:nexwage/screen/profile/provider/profile_provider.dart';
 import 'package:nexwage/screen/reimbursement/provider/reimbursement_provider.dart';
 import 'package:nexwage/screen/splash/splash_screen.dart';
+import 'package:nexwage/screen/tasks/provider/taskProvider.dart';
 import 'package:nexwage/screen/version_update/provider/version_provider.dart';
 import 'package:nexwage/util/color/app_colors.dart';
 import 'package:nexwage/util/core/device_id/device_service.dart';
@@ -38,6 +39,7 @@ class MyApp extends StatelessWidget {
         ChangeNotifierProvider(create: (_) => ReportProvider()),
         ChangeNotifierProvider(create: (_) => LeaveProvider()),
         ChangeNotifierProvider(create: (_) => ReimbursementProvider()),
+        ChangeNotifierProvider(create: (_) => TaskProvider()),
       ],
       child: MaterialApp(
         debugShowCheckedModeBanner: false,

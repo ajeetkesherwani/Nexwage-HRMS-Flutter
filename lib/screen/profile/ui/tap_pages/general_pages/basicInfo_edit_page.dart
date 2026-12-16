@@ -4,8 +4,10 @@ import 'package:nexwage/widget/commonAppBar.dart';
 import 'package:nexwage/widget/commonAppButton.dart';
 import 'package:nexwage/widget/commonTextFormField.dart';
 import 'package:nexwage/widget/custom_text.dart';
+import 'package:nexwage/widget/navigator_method.dart';
 import 'package:provider/provider.dart';
 import '../../../../../util/color/app_colors.dart';
+import '../../../../../widget/custom_tost.dart';
 import '../../../provider/profile_provider.dart';
 import 'package:fluttertoast/fluttertoast.dart';
 
@@ -204,31 +206,36 @@ class _BasicInfoEditPageState extends State<BasicInfoEditPage> {
                       CommonAppButton(
                         text: 'Save',
                         isLoading: profileProvider.isLoading,
-                        onPressed: () async{
-                         bool success =await profileProvider.postBasicDetails(
-                              firstName: firstNameController.text.trim(),
-                              lastName: lastNameController.text.trim(),
-                              gender: genderController.text.trim(),
-                              dateOfBirth: dobController.text.trim(),
-                              contactNo: phoneController.text.trim(),
-                              maritalStatus: maritalController.text.trim(),
-                              bloodGrp: bloodController.text.trim(),
-                              email: emailController.text.trim(),
-                              address: addressController.text.trim(),
+                        onPressed: () async {
+                          final result = await profileProvider.postBasicDetails(
+                            firstName: firstNameController.text.trim(),
+                            lastName: lastNameController.text.trim(),
+                            gender: genderController.text.trim(),
+                            dateOfBirth: dobController.text.trim(),
+                            contactNo: phoneController.text.trim(),
+                            maritalStatus: maritalController.text.trim(),
+                            bloodGrp: bloodController.text.trim(),
+                            email: emailController.text.trim(),
+                            address: addressController.text.trim(),
                           );
 
-                          if (success) {
-                            Fluttertoast.showToast(
-                              msg: "Profile updated successfully",
-                              toastLength: Toast.LENGTH_SHORT,
-                              gravity: ToastGravity.BOTTOM,
+                          if (!context.mounted) return;
+
+                          if (result.success) {
+                            CustomToast.show(
+                              context,
+                              message: result.message,
+                              type: ToastType.success,
                             );
+                            Navigator.pop(context, true);
                           } else {
-                            Fluttertoast.showToast(
-                              msg: "Failed to update profile",
-                              toastLength: Toast.LENGTH_SHORT,
-                              gravity: ToastGravity.BOTTOM,
+                            CustomToast.show(
+                              context,
+                              message: result.message,
+                              type: ToastType.error,
                             );
+
+
                           }
                         },
                       )

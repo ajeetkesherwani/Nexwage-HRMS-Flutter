@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:fluttertoast/fluttertoast.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:nexwage/util/color/app_colors.dart';
 import 'package:nexwage/util/image_resource/image_resource.dart';
@@ -7,6 +8,7 @@ import 'package:nexwage/widget/commonAppBar.dart';
 import 'package:nexwage/widget/commonAppButton.dart';
 import 'package:nexwage/widget/customImageView.dart';
 import 'package:nexwage/widget/custom_text.dart';
+import 'package:nexwage/widget/navigator_method.dart';
 import 'package:provider/provider.dart';
 import 'package:file_picker/file_picker.dart';
 import '../../../widget/commonTextFormField.dart';
@@ -256,29 +258,34 @@ int? selectedDocumentId;
                         SizedBox(height: 10,),
                         CommonAppButton(
                           backgroundColor1: ColorResource.button1,
-                            backgroundColor2: ColorResource.button1,
-                            text: 'Save',
-                            isLoading: profileProvider.isLoading ,
-                            onPressed: () async{
-                              print("document_title => ${documentTitleController.text.trim()}");
-                              print(" document_type_id => ${selectedDocumentId.toString()}");
-                              print(" expiry_date => ${expiryDateController.text.trim()}");
-                              print("selectedFile => ${selectedFile?.path}");
-                              await profileProvider.documentDataPost(
-                                document_title: documentTitleController.text.trim(),
-                                document_type_id: selectedDocumentId.toString(),
-                                expiry_date: expiryDateController.text.trim(),
-                                document_file: selectedFile,
+                          backgroundColor2: ColorResource.button1,
+                          text: 'Save',
+                          isLoading: profileProvider.isLoading,
+                          onPressed: () async {
+                            print("document_title => ${documentTitleController.text.trim()}");
+                            print("document_type_id => ${selectedDocumentId.toString()}");
+                            print("expiry_date => ${expiryDateController.text.trim()}");
+                            print("selectedFile => ${selectedFile?.path}");
+
+                            await profileProvider.documentDataPost(
+                              document_title: documentTitleController.text.trim(),
+                              document_type_id: selectedDocumentId.toString(),
+                              expiry_date: expiryDateController.text.trim(),
+                              document_file: selectedFile,
+                            );
+
+                            navPop(context: context);
+
+                            if (profileProvider.isLoading == false) {
+                              Fluttertoast.showToast(
+                                msg: "Document uploaded successfully",
+                                toastLength: Toast.LENGTH_SHORT,
+                                gravity: ToastGravity.BOTTOM,
+                                backgroundColor: Colors.green,
+                                textColor: Colors.white,
                               );
-                              if (profileProvider.isLoading == false) {
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  SnackBar(
-                                    content: Text("Document uploaded successfully "),
-                                    backgroundColor: Colors.green,
-                                  ),
-                                );
-                              }
                             }
+                          },
                         ),
                         SizedBox(height: 20,),
                         Row(
