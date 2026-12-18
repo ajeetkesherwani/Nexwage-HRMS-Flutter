@@ -37,6 +37,44 @@ class ReimbursementProvider with ChangeNotifier {
   String reimbursementMessage = '';
   bool isLoading = false;
 
+  // Future<bool> postReimbursementDetails({
+  //   required String category_id,
+  //   required String amount,
+  //   required String description,
+  //   required String start_date,
+  //   required String end_date,
+  //   File? receipt_file,
+  // }) async {
+  //   try {
+  //     isLoading = true;
+  //     notifyListeners();
+  //
+  //     final response = await _repo.postReimbursementDetails(
+  //       category_id: category_id,
+  //       amount: amount,
+  //       description: description,
+  //       start_date: start_date,
+  //       end_date: end_date,
+  //       receipt_file: receipt_file,
+  //     );
+  //     getReimbursementData();
+  //
+  //     reimbursementMessage = response.message ?? "Something went wrong";
+  //
+  //     print("API Response Status: ${response.status}");
+  //     print("API Response Message: ${response.message}");
+  //
+  //     return response.status == true;
+  //   } catch (e) {
+  //     reimbursementMessage = "Something went wrong. Please try again.";
+  //     print("Reimbursement Post Error: $e");
+  //     return false;
+  //   } finally {
+  //     isLoading = false;
+  //     notifyListeners();
+  //   }
+  // }
+
   Future<bool> postReimbursementDetails({
     required String category_id,
     required String amount,
@@ -63,11 +101,18 @@ class ReimbursementProvider with ChangeNotifier {
       print("API Response Status: ${response.status}");
       print("API Response Message: ${response.message}");
 
-      return response.status == true;
+      if (response.status == true) {
+        await getReimbursementData();
+        return true;
+      }
+
+      return false;
+
     } catch (e) {
       reimbursementMessage = "Something went wrong. Please try again.";
       print("Reimbursement Post Error: $e");
       return false;
+
     } finally {
       isLoading = false;
       notifyListeners();

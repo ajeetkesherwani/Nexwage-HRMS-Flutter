@@ -25,6 +25,7 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
   Duration _duration = Duration.zero;
 
   bool isPunchedIn = false;
+  bool isPunchedOut = false;
   bool _isPunchingIn = false;
   bool _isPunchingOut = false;
 
@@ -33,16 +34,26 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
   @override
   void initState() {
     super.initState();
-    loadDeviceId();WidgetsBinding.instance.addPostFrameCallback((_) {
-      restoreShiftAndTimer();
+    loadDeviceId();
+
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      final provider = Provider.of<AttendanceProvider>(context, listen: false);
+      await provider.getPunchInInfo();
+      await restoreShiftAndTimer();
     });
-    //restoreShiftAndTimer();
-    Provider.of<AttendanceProvider>(context, listen: false,).getTodayAttendanceDate();
+
+    Provider.of<AttendanceProvider>(context, listen: false)
+        .getTodayAttendanceDate();
   }
 
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
 
-  void loadDeviceId() async {
-    String id = await DeviceService.getDeviceId();
+  Future<void> loadDeviceId() async {
+    final String id = await DeviceService.getDeviceId();
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString('deviceId', id);
 
@@ -60,62 +71,139 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
     final seconds = twoDigits(_duration.inSeconds.remainder(60));
     return "$hours:$minutes:$seconds";
   }
+
+  /// Safely parses full ISO / "YYYY-MM-DD HH:MM:SS" / time-only strings
+  DateTime? _parseServerDateTime(String? timeStr, {String? dateStr}) {
+    if (timeStr == null || timeStr.trim().isEmpty) return null;
+    final raw = timeStr.trim();
+
+    final direct = DateTime.tryParse(raw);
+    if (direct != null) {
+      return direct.isUtc ? direct.toLocal() : direct;
+    }
+
+    final baseDate = (dateStr != null && dateStr.trim().isNotEmpty)
+        ? (DateTime.tryParse(dateStr.trim()) ?? DateTime.now())
+        : DateTime.now();
+
+    final upper = raw.toUpperCase();
+    final bool hasAmPm = upper.contains('AM') || upper.contains('PM');
+    final cleanTime = upper.replaceAll('AM', '').replaceAll('PM', '').trim();
+    final parts = cleanTime.split(':');
+    if (parts.length < 2) return null;
+
+    int hour = int.tryParse(parts[0].trim()) ?? 0;
+    final int minute = int.tryParse(parts[1].trim()) ?? 0;
+    final int second = parts.length >= 3
+        ? (int.tryParse(parts[2].split('.')[0].trim()) ?? 0)
+        : 0;
+
+    if (hasAmPm) {
+      if (upper.contains('PM') && hour < 12) hour += 12;
+      if (upper.contains('AM') && hour == 12) hour = 0;
+    }
+
+    return DateTime(
+      baseDate.year,
+      baseDate.month,
+      baseDate.day,
+      hour,
+      minute,
+      second,
+    );
+  }
+
+  Duration _calculateWorkedDuration(DateTime punchIn, DateTime punchOut) {
+    DateTime end = punchOut;
+    if (end.isBefore(punchIn)) {
+      end = end.add(const Duration(days: 1)); // Night shift support
+    }
+    final diff = end.difference(punchIn);
+    return diff.isNegative ? Duration.zero : diff;
+  }
+
   Future<void> restoreShiftAndTimer() async {
     try {
-      final prefs = await SharedPreferences.getInstance();
+      final provider = Provider.of<AttendanceProvider>(context, listen: false);
+      final info = provider.panchingInfoModel?.data;
 
-      final shiftStart = prefs.getString('shiftStart');
-      final shiftEnd = prefs.getString('shiftEnd');
-      final punchTimeStr = prefs.getString('punchTime');
+      if (info == null) return;
 
-      if (shiftStart == null ||
-          shiftEnd == null ||
-          punchTimeStr == null) {
-        return;
-      }
+      final bool apiPunchedIn = info.isPunchedIn ?? false;
+      final bool apiPunchedOut = info.isPunchedOut ?? false;
+      final attendance = info.attendance;
 
-      final punchTime = DateTime.tryParse(punchTimeStr);
+      _timer?.cancel();
 
-      if (punchTime == null) {
-        await prefs.remove('shiftStart');
-        await prefs.remove('shiftEnd');
-        await prefs.remove('punchTime');
-        return;
-      }
+      // ---------- Case 1: COMPLETED (Punched Out) ----------
+      if (apiPunchedIn && apiPunchedOut) {
+        // Prefer totalWork if available
+        if (attendance?.totalWork != null &&
+            attendance!.totalWork!.trim().isNotEmpty) {
+          final parts = attendance.totalWork!.split(':');
+          if (parts.length >= 3) {
+            if (!mounted) return;
+            setState(() {
+              isPunchedIn = true;
+              isPunchedOut = true;
+              _duration = Duration(
+                hours: int.tryParse(parts[0]) ?? 0,
+                minutes: int.tryParse(parts[1]) ?? 0,
+                seconds: int.tryParse(parts[2]) ?? 0,
+              );
+            });
+            return;
+          }
+        }
 
-      final now = DateTime.now();
-
-      // Only restore today's attendance
-      if (punchTime.year == now.year &&
-          punchTime.month == now.month &&
-          punchTime.day == now.day) {
-        final attendanceProvider =
-        Provider.of<AttendanceProvider>(
-          context,
-          listen: false,
+        // Fallback: calculate from clockIn + clockOut
+        final DateTime? punchInDT = _parseServerDateTime(
+          attendance?.clockIn,
+          dateStr: attendance?.attendanceDate,
+        );
+        final DateTime? punchOutDT = _parseServerDateTime(
+          attendance?.clockOut,
+          dateStr: attendance?.attendanceDate,
         );
 
-        attendanceProvider.shiftStart = shiftStart;
-        attendanceProvider.shiftEnd = shiftEnd;
+        final Duration worked = (punchInDT != null && punchOutDT != null)
+            ? _calculateWorkedDuration(punchInDT, punchOutDT)
+            : _duration;
 
         if (!mounted) return;
-
         setState(() {
           isPunchedIn = true;
-
-          if (now.isBefore(punchTime)) {
-            _duration = Duration.zero;
-          } else {
-            _duration = now.difference(punchTime);
-          }
+          isPunchedOut = true;
+          _duration = worked;
         });
-
-        startTimerFromPunchTime(punchTime);
-      } else {
-        await prefs.remove('shiftStart');
-        await prefs.remove('shiftEnd');
-        await prefs.remove('punchTime');
+        return;
       }
+
+      // ---------- Case 2: ON SHIFT (Live Timer) ----------
+      if (apiPunchedIn && !apiPunchedOut) {
+        final DateTime? punchTime = _parseServerDateTime(
+          attendance?.clockIn,
+          dateStr: attendance?.attendanceDate,
+        );
+
+        if (punchTime != null) {
+          if (!mounted) return;
+          setState(() {
+            isPunchedIn = true;
+            isPunchedOut = false;
+          });
+          startTimerFromPunchTime(punchTime);
+        }
+        return;
+      }
+
+      // ---------- Case 3: OFF SHIFT ----------
+      if (!mounted) return;
+      setState(() {
+        isPunchedIn = false;
+        isPunchedOut = false;
+        _duration = Duration.zero;
+      });
     } catch (e) {
       debugPrint("restoreShiftAndTimer ERROR: $e");
     }
@@ -123,50 +211,34 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
 
   void startTimerFromPunchTime(DateTime punchTime) {
     _timer?.cancel();
-
     if (!mounted) return;
-
-    setState(() {
-      isPunchedIn = true;
-    });
 
     void updateTimer() {
       if (!mounted) return;
-
       final now = DateTime.now();
-
       setState(() {
-        if (now.isBefore(punchTime)) {
-          _duration = Duration.zero;
-        } else {
-          _duration = now.difference(punchTime);
-        }
+        _duration =
+        now.isBefore(punchTime) ? Duration.zero : now.difference(punchTime);
       });
     }
 
     updateTimer();
-
-    _timer = Timer.periodic(
-      const Duration(seconds: 1),
-          (_) {
-        updateTimer();
-      },
-    );
+    _timer = Timer.periodic(const Duration(seconds: 1), (_) => updateTimer());
   }
 
   String displayShiftTime(String? time) {
     if (time == null || time.trim().isEmpty || time == "00:00") {
       return "00:00";
     }
-
     return formatTime(time);
   }
+
   String formatTime(String time) {
     try {
       final parts = time.split(":");
       int hour = int.parse(parts[0]);
-      int minute = int.parse(parts[1]);
-      String period = hour >= 12 ? "PM" : "AM";
+      final int minute = int.parse(parts[1]);
+      final String period = hour >= 12 ? "PM" : "AM";
       hour = hour % 12 == 0 ? 12 : hour % 12;
       return "$hour:${minute.toString().padLeft(2, '0')} $period";
     } catch (e) {
@@ -174,68 +246,22 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
     }
   }
 
-  void startTimer(String startTime) {
-    final attendanceProvider = Provider.of<AttendanceProvider>(
-      context,
-      listen: false,
-    );
-    try {
-      setState(() {
-        isPunchedIn = true;
-      });
-      final now = DateTime.now();
-      final startParts = startTime.split(":");
-      final startDateTime = DateTime(
-        now.year,
-        now.month,
-        now.day,
-        int.parse(startParts[0]),
-        int.parse(startParts[1]),
-      );
-      _timer?.cancel();
-      _timer = Timer.periodic(const Duration(seconds: 1), (_) {
-        if (!mounted) return;
-        final currentTime = DateTime.now();
-        setState(() {
-          if (currentTime.isBefore(startDateTime)) {
-            _duration = Duration.zero;
-          } else {
-            _duration = currentTime.difference(startDateTime);
-          }
-        });
-      });
-    } catch (e) {
-      debugPrint("Timer Error: $e");
-      setState(() {
-        isPunchedIn = false;
-      });
-    }
-  }
-
   Future<void> getLocationData(BuildContext context) async {
-
-    if (_isPunchingIn) {
-      debugPrint("Punch-in already in progress...");
+    if (_isPunchingIn || _isPunchingOut || (isPunchedIn && isPunchedOut)) {
       return;
     }
 
-    _isPunchingIn = true;
+    setState(() => _isPunchingIn = true);
 
     try {
       final attendanceProvider =
-      Provider.of<AttendanceProvider>(
-        context,
-        listen: false,
-      );
+      Provider.of<AttendanceProvider>(context, listen: false);
 
       final Position? position = await getUserLocation();
-
       if (position == null) {
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text("Unable to fetch location"),
-            ),
+            const SnackBar(content: Text("Unable to fetch location")),
           );
         }
         return;
@@ -244,21 +270,11 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
       final double latitude = position.latitude;
       final double longitude = position.longitude;
 
-
       final prefs = await SharedPreferences.getInstance();
-
-      final double officeLat =
-          prefs.getDouble('officeLatitude') ?? 0.0;
-
-      final double officeLng =
-          prefs.getDouble('officeLongitude') ?? 0.0;
-
-      final double allowedRadius =
-          prefs.getDouble('attendanceRadius') ?? 100.0;
-
-      final bool allowOutside =
-          prefs.getBool('allowOutsideLocation') ?? false;
-
+      final double officeLat = prefs.getDouble('officeLatitude') ?? 0.0;
+      final double officeLng = prefs.getDouble('officeLongitude') ?? 0.0;
+      final double allowedRadius = prefs.getDouble('attendanceRadius') ?? 100.0;
+      final bool allowOutside = prefs.getBool('allowOutsideLocation') ?? false;
 
       final double distance = Geolocator.distanceBetween(
         latitude,
@@ -267,348 +283,225 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
         officeLng,
       );
 
-      debugPrint("=================================");
       debugPrint("USER LOCATION : $latitude, $longitude");
       debugPrint("OFFICE LOCATION : $officeLat, $officeLng");
       debugPrint("DISTANCE : $distance meters");
-      debugPrint("ALLOWED RADIUS : $allowedRadius meters");
-      debugPrint("ALLOW OUTSIDE : $allowOutside");
-      debugPrint("DEVICE ID : $deviceId");
-      debugPrint("=================================");
-
 
       if (!(allowOutside || distance <= allowedRadius)) {
         if (mounted) {
-          ShowDailBox.showOutOfRangeDialog(
-            context,
-            distance,
-          );
+          ShowDailBox.showOutOfRangeDialog(context, distance);
         }
-
         return;
       }
 
-
       final DateTime now = DateTime.now();
+      final String currentTimestamp = now.toIso8601String();
 
-      final String currentTimestamp =
-      now.toIso8601String();
-
-      debugPrint("=================================");
-      debugPrint("ATTENDANCE TIME");
-      debugPrint("DEVICE DATE TIME : $now");
-      debugPrint("TIMESTAMP        : $currentTimestamp");
-      debugPrint("=================================");
-
-
-      debugPrint("Sending punch-in request...");
-
-      final checkInResponse =
-      await attendanceProvider.PostAttendanceData(
+      final checkInResponse = await attendanceProvider.PostAttendanceData(
         latitude: latitude,
         longitude: longitude,
         device_id: DeviceManager.deviceId,
         timestamp: currentTimestamp,
       );
 
-
-      debugPrint("=================================");
-      debugPrint("PUNCH-IN API RESPONSE");
-      debugPrint(
-        "BACKEND PUNCH TIME : "
-            "${checkInResponse?.data?.punchInTime}",
-      );
-      debugPrint(
-        "BACKEND DATE : "
-            "${checkInResponse?.data?.attendanceDate}",
-      );
-      debugPrint("=================================");
-
-      if (!mounted) {
-        return;
-      }
-
+      if (!mounted) return;
 
       if (attendanceProvider.error == null) {
         final data = checkInResponse?.data;
 
-        if (data == null) {
-          debugPrint(
-            "WARNING: Punch-in response data is null",
-          );
-
+        if (data == null || (data.punchInTime ?? "").isEmpty) {
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(
-              content: Text(
-                "Punch-in response is empty",
-              ),
+              content: Text("Punch-in time was not received from server"),
             ),
           );
-
           return;
         }
 
-        final String punchInTime =
-            data.punchInTime ?? "";
+        final DateTime punchInDT = _parseServerDateTime(
+          data.punchInTime,
+          dateStr: data.attendanceDate,
+        ) ??
+            now;
 
-        final String shiftEnd =
-            data.shift?.end ?? "18:30:00";
+        final String shiftEnd = data.shift?.end ?? "18:30:00";
 
-        debugPrint("=================================");
-        debugPrint("ATTENDANCE SUCCESS");
-        debugPrint("PUNCH IN TIME : $punchInTime");
-        debugPrint("SHIFT END     : $shiftEnd");
-        debugPrint("SENT TIMESTAMP: $currentTimestamp");
-        debugPrint("=================================");
+        await prefs.setString('shiftStart', data.punchInTime ?? "");
+        await prefs.setString('shiftEnd', shiftEnd);
+        await prefs.setString('punchTime', punchInDT.toIso8601String());
 
-        if (punchInTime.isEmpty) {
-          debugPrint(
-            "WARNING: Backend did not return punchInTime",
-          );
+        attendanceProvider.shiftStart = data.punchInTime;
+        attendanceProvider.shiftEnd = shiftEnd;
 
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text(
-                "Punch-in time was not received from server",
-              ),
-            ),
-          );
+        setState(() {
+          isPunchedIn = true;
+          isPunchedOut = false;
+        });
+        startTimerFromPunchTime(punchInDT);
 
-          return;
-        }
+        // Refresh from server
+        await attendanceProvider.getPunchInInfo();
+        if (!mounted) return;
+        await restoreShiftAndTimer();
 
-
-        await prefs.setString(
-          'shiftStart',
-          punchInTime,
-        );
-
-        await prefs.setString(
-          'shiftEnd',
-          shiftEnd,
-        );
-
-        await prefs.setString(
-          'punchTime',
-          currentTimestamp,
-        );
-
-        attendanceProvider.shiftStart =
-            punchInTime;
-
-        attendanceProvider.shiftEnd =
-            shiftEnd;
-
-        final DateTime? punchDateTime =
-        DateTime.tryParse(currentTimestamp);
-
-        if (punchDateTime != null) {
-          startTimerFromPunchTime(
-            punchDateTime,
-          );
-        } else {
-          debugPrint(
-            "ERROR: Could not parse punch timestamp: "
-                "$currentTimestamp",
-          );
-        }
-
-
-        ShowDailBox.showAttendanceSuccessDialog(
-          context,
-        );
-      }
-
-      else if (attendanceProvider.error!
-          .toLowerCase()
-          .contains("already")) {
-        debugPrint(
-          "Attendance already marked.",
-        );
-
-        final String? existingStart =
-            attendanceProvider.startTime;
-
-        if (existingStart != null &&
-            existingStart.isNotEmpty) {
-          await prefs.setString(
-            'shiftStart',
-            existingStart,
-          );
-        }
-
-        ShowDailBox.showAlreadyMarkedDialog(
-          context,
-        );
-      }
-
-      else {
-        debugPrint(
-          "=================================",
-        );
-        debugPrint(
-          "PUNCH-IN API ERROR:",
-        );
-        debugPrint(
-          attendanceProvider.error,
-        );
-        debugPrint(
-          "=================================",
-        );
-
+        ShowDailBox.showAttendanceSuccessDialog(context);
+      } else if (attendanceProvider.error!.toLowerCase().contains("already")) {
+        await attendanceProvider.getPunchInInfo();
+        if (!mounted) return;
+        await restoreShiftAndTimer();
+        ShowDailBox.showAlreadyMarkedDialog(context);
+      } else {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              attendanceProvider.error!,
-            ),
-          ),
+          SnackBar(content: Text(attendanceProvider.error!)),
         );
       }
     } catch (e, stackTrace) {
-
-      debugPrint(
-        "=================================",
-      );
-      debugPrint(
-        "PUNCH-IN EXCEPTION",
-      );
-      debugPrint(
-        "ERROR: $e",
-      );
-      debugPrint(
-        "STACK TRACE: $stackTrace",
-      );
-      debugPrint(
-        "=================================",
-      );
-
+      debugPrint("PUNCH-IN EXCEPTION: $e");
+      debugPrint("STACK TRACE: $stackTrace");
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text(
-              "Something went wrong",
-            ),
-          ),
+          const SnackBar(content: Text("Something went wrong")),
         );
       }
     } finally {
-      _isPunchingIn = false;
+      if (mounted) {
+        setState(() => _isPunchingIn = false);
+      }
     }
   }
 
-  void punchOut(BuildContext context) async {
+  Future<void> punchOut(BuildContext context) async {
+    if (_isPunchingOut || _isPunchingIn || (isPunchedIn && isPunchedOut)) {
+      return;
+    }
+
+    setState(() => _isPunchingOut = true);
+
     try {
-      final attendanceProvider = Provider.of<AttendanceProvider>(
-        context,
-        listen: false,
-      );
-      Position? position = await getUserLocation();
+      final attendanceProvider =
+      Provider.of<AttendanceProvider>(context, listen: false);
+
+      final Position? position = await getUserLocation();
       if (position == null) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text("Unable to fetch location")),
-        );
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text("Unable to fetch location")),
+          );
+        }
         return;
       }
 
-      double latitude = position.latitude;
-      double longitude = position.longitude;
+      final double latitude = position.latitude;
+      final double longitude = position.longitude;
+
       final prefs = await SharedPreferences.getInstance();
-      double officeLat = prefs.getDouble('officeLatitude') ?? 0.0;
-      double officeLng = prefs.getDouble('officeLongitude') ?? 0.0;
-      double allowedRadius = prefs.getDouble('attendanceRadius') ?? 100;
-      bool allowOutside = prefs.getBool('allowOutsideLocation') ?? false;
-      double distance = Geolocator.distanceBetween(
+      final double officeLat = prefs.getDouble('officeLatitude') ?? 0.0;
+      final double officeLng = prefs.getDouble('officeLongitude') ?? 0.0;
+      final double allowedRadius = prefs.getDouble('attendanceRadius') ?? 100.0;
+      final bool allowOutside = prefs.getBool('allowOutsideLocation') ?? false;
+
+      final double distance = Geolocator.distanceBetween(
         latitude,
         longitude,
         officeLat,
         officeLng,
       );
 
-      debugPrint(" USER LOCATION: $latitude , $longitude");
-      debugPrint(" OFFICE LOCATION: $officeLat , $officeLng");
-      debugPrint(" DISTANCE: $distance meters");
-      debugPrint(" DEVICE ID: $deviceId");
       if (!(allowOutside || distance <= allowedRadius)) {
-        ShowDailBox.showOutOfRangeDialog(context, distance);
-        return;
-      }
-      final currentTimestamp = await attendanceProvider.getPublicTime();
-      if (currentTimestamp == null) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(const SnackBar(content: Text("Unable to fetch time")));
+        if (mounted) {
+          ShowDailBox.showOutOfRangeDialog(context, distance);
+        }
         return;
       }
 
-      final checkInResponse = await attendanceProvider.PostAttendanceOutData(
+      final currentTimestamp = await attendanceProvider.getPublicTime();
+      if (currentTimestamp == null) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text("Unable to fetch time")),
+          );
+        }
+        return;
+      }
+
+      final response = await attendanceProvider.PostAttendanceOutData(
         latitude: latitude,
         longitude: longitude,
         timestamp: currentTimestamp,
       );
-      if (attendanceProvider.error == null) {
-        final data = attendanceProvider.panchOutResponse?.data;
-        if (data != null) {
-          final prefs = await SharedPreferences.getInstance();
-          final shiftStart = checkInResponse?.data!.punchInTime!;
-          String shiftEnd = data.punchOutTime ?? "18:00";
-          await prefs.remove('shiftStart');
-          await prefs.remove('shiftEnd');
-          await prefs.remove('punchTime');
-          _timer?.cancel();
-          attendanceProvider.shiftStart = shiftStart;
-          attendanceProvider.shiftEnd = shiftEnd;
-        }
 
-       // showPunchOutSuccessDialog(context);
-        ShowDailBox.showPunchOutConfirmDialog(context);
+      if (!mounted) return;
+
+      if (attendanceProvider.error == null) {
+        // Stop timer but KEEP the current duration
+        _timer?.cancel();
+
         setState(() {
-          isPunchedIn = false;
-          _timer?.cancel();
-          _duration = Duration.zero;
+          isPunchedIn = true;
+          isPunchedOut = true;
+          // _duration remains as is
         });
+
+        // Clear local prefs
+        await prefs.remove('shiftStart');
+        await prefs.remove('shiftEnd');
+        await prefs.remove('punchTime');
+
+        // Refresh data
+        await attendanceProvider.getPunchInInfo();
+        await attendanceProvider.getTodayAttendanceDate();
+        if (!mounted) return;
+        await restoreShiftAndTimer();
+
+        ShowDailBox.showPunchOutConfirmDialog(context);
       } else if (attendanceProvider.error!.toLowerCase().contains("already")) {
-        await prefs.setString('shiftStart', attendanceProvider.startTime!);
+        await attendanceProvider.getPunchInInfo();
+        if (!mounted) return;
+        await restoreShiftAndTimer();
         ShowDailBox.showAlreadyMarkedDialog(context);
       } else {
-        debugPrint(" API ERROR: ${attendanceProvider.error}");
-
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text(attendanceProvider.error!)));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(attendanceProvider.error!)),
+        );
       }
     } catch (e) {
-      debugPrint(" ERROR: $e");
-
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text("Something went wrong")));
+      debugPrint("punchOut ERROR: $e");
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text("Something went wrong")),
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _isPunchingOut = false);
+      }
     }
   }
 
   Future<Position?> getUserLocation() async {
-    bool serviceEnabled;
-    LocationPermission permission;
-    serviceEnabled = await Geolocator.isLocationServiceEnabled();
+    final bool serviceEnabled = await Geolocator.isLocationServiceEnabled();
     if (!serviceEnabled) {
-      print('Location services are disabled');
+      debugPrint('Location services are disabled');
       return null;
     }
-    permission = await Geolocator.checkPermission();
+
+    LocationPermission permission = await Geolocator.checkPermission();
     if (permission == LocationPermission.denied) {
       permission = await Geolocator.requestPermission();
       if (permission == LocationPermission.denied) {
-        print('Location permission denied');
+        debugPrint('Location permission denied');
         return null;
       }
     }
+
     if (permission == LocationPermission.deniedForever) {
-      print('Location permission permanently denied');
+      debugPrint('Location permission permanently denied');
       return null;
     }
-    Position position = await Geolocator.getCurrentPosition(
+
+    return await Geolocator.getCurrentPosition(
       desiredAccuracy: LocationAccuracy.high,
     );
-    return position;
   }
 
   Color getStatusColor(WeeklySummary item) {
@@ -621,35 +514,40 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
 
   String getDay(String? day) {
     if (day == null || day.length < 2) return "";
-    return day.substring(0, 2).toUpperCase(); // MO, TU
+    return day.substring(0, 2).toUpperCase();
   }
 
   String getDayNumber(String? date) {
     if (date == null) return "";
     return DateTime.parse(date).day.toString();
   }
+
   bool isRefreshing = false;
+
   Future<void> _handleRefresh() async {
-    setState(() {
-      isRefreshing = true;
-    });
+    setState(() => isRefreshing = true);
 
-    await Provider.of<AttendanceProvider>(context, listen: false)
-        .getTodayAttendanceDate(isRefresh: true);
+    final provider = Provider.of<AttendanceProvider>(context, listen: false);
+    await provider.getTodayAttendanceDate(isRefresh: true);
+    await provider.getPunchInInfo();
+    await restoreShiftAndTimer();
 
-    setState(() {
-      isRefreshing = false;
-    });
+    if (mounted) {
+      setState(() => isRefreshing = false);
+    }
   }
+
   @override
   Widget build(BuildContext context) {
-    restoreShiftAndTimer();
     return Consumer<AttendanceProvider>(
       builder: (context, attendanceProvider, child) {
+        final info = attendanceProvider.panchingInfoModel?.data;
+        final bool isAlreadyPunchedIn = info?.isPunchedIn == true;
+        final bool isAlreadyPunchedOut = info?.isPunchedOut == true;
+
         return SafeArea(
           top: false,
-
-          child: Scaffold(//update
+          child: Scaffold(
             appBar: CommonAppBar(title: 'Attendance', isBack: false),
             backgroundColor: ColorResource.white,
             body: Stack(
@@ -657,12 +555,15 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
                 RefreshIndicator(
                   onRefresh: _handleRefresh,
                   child: SingleChildScrollView(
+                    physics: const AlwaysScrollableScrollPhysics(),
                     child: Padding(
-                      padding: EdgeInsets.all(15),
+                      padding: const EdgeInsets.all(15),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          SizedBox(height: 10),
+                          const SizedBox(height: 10),
+
+                          // Timer Circle
                           Center(
                             child: Container(
                               height: 160,
@@ -676,7 +577,6 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
                               ),
                               child: Column(
                                 mainAxisAlignment: MainAxisAlignment.center,
-                                crossAxisAlignment: CrossAxisAlignment.center,
                                 children: [
                                   CustomText(
                                     timerText,
@@ -694,54 +594,58 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
                               ),
                             ),
                           ),
-                          SizedBox(height: 10),
+
+                          const SizedBox(height: 10),
+
+                          // Clock In / Clock Out Buttons
                           Row(
                             mainAxisAlignment: MainAxisAlignment.spaceAround,
                             children: [
-                              checkInCard(
-                                image: AppImages.checkIn,
-                                title: 'Clock In',
-                                subTitle: formatTime(
-                                  attendanceProvider.shiftStart ?? "-",
+                              // Clock In
+                              Opacity(
+                                opacity: isAlreadyPunchedIn ? 0.5 : 1.0,
+                                child: IgnorePointer(
+                                  ignoring: isAlreadyPunchedIn,
+                                  child: checkInCard(
+                                    image: AppImages.checkIn,
+                                    title: 'Punch In',
+                                    subTitle: formatTime(
+                                      attendanceProvider.shiftStart ?? "-",
+                                    ),
+                                    backgroundColor: ColorResource.white,
+                                    subtitleColor: ColorResource.grayText,
+                                    titleColor: ColorResource.black,
+                                    onTap: () => getLocationData(context),
+                                  ),
                                 ),
-                                backgroundColor: ColorResource.white,
-                                subtitleColor: ColorResource.grayText,
-                                titleColor: ColorResource.black,
-                                onTap: () {
-                                  getLocationData(context);
-                                },
                               ),
-                              checkInCard(
-                                image: AppImages.checkOut,
-                                title: 'Clock Out',
-                                subTitle: 'End Shift',
-                                backgroundColor: ColorResource.button1,
-                                subtitleColor: ColorResource.white,
-                                titleColor: ColorResource.white,
-                                onTap: () {
-                                  punchOut(context);
-                                },
+
+                              // Clock Out
+                              Opacity(
+                                opacity: (isAlreadyPunchedOut ||
+                                    !isAlreadyPunchedIn)
+                                    ? 0.5
+                                    : 1.0,
+                                child: IgnorePointer(
+                                  ignoring: isAlreadyPunchedOut ||
+                                      !isAlreadyPunchedIn,
+                                  child: checkInCard(
+                                    image: AppImages.checkOut,
+                                    title: 'Punch Out',
+                                    subTitle: 'End Shift',
+                                    backgroundColor: ColorResource.button1,
+                                    subtitleColor: ColorResource.white,
+                                    titleColor: ColorResource.white,
+                                    onTap: () => punchOut(context),
+                                  ),
+                                ),
                               ),
                             ],
                           ),
-                          SizedBox(height: 15),
-                          // Row(
-                          //   children: [
-                          //     Icon(
-                          //       Icons.location_on_outlined,
-                          //       color: ColorResource.button1,
-                          //       size: 15,
-                          //     ),
-                          //     SizedBox(width: 2),
-                          //     CustomText(
-                          //       'Office Premises • ${attendanceProvider.todayAttendanceModel?.data?.office_address ??""}',
-                          //       size: 12,
-                          //       weight: FontWeight.w400,
-                          //       color: ColorResource.button1,
-                          //     ),
-                          //   ],
-                          // ),
 
+                          const SizedBox(height: 15),
+
+                          // Office Address
                           Row(
                             children: [
                               Icon(
@@ -750,7 +654,6 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
                                 size: 15,
                               ),
                               const SizedBox(width: 2),
-
                               Expanded(
                                 child: CustomText(
                                   'Office Premises • '
@@ -764,7 +667,10 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
                               ),
                             ],
                           ),
-                          SizedBox(height: 10),
+
+                          const SizedBox(height: 10),
+
+                          // Today's Timeline Header
                           Row(
                             mainAxisAlignment: MainAxisAlignment.spaceBetween,
                             children: [
@@ -774,15 +680,18 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
                                 weight: FontWeight.w700,
                                 color: ColorResource.black,
                               ),
-                              CustomText(
-                                'View All',
-                                size: 12,
-                                weight: FontWeight.w600,
-                                color: ColorResource.button1,
-                              ),
+                              // CustomText(
+                              //   'View All',
+                              //   size: 12,
+                              //   weight: FontWeight.w600,
+                              //   color: ColorResource.button1,
+                              // ),
                             ],
                           ),
-                          SizedBox(height: 10),
+
+                          const SizedBox(height: 10),
+
+                          // Timeline
                           Row(
                             children: [
                               Column(
@@ -806,7 +715,7 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
                                   ),
                                 ],
                               ),
-                              SizedBox(width: 15),
+                              const SizedBox(width: 15),
                               Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
@@ -817,12 +726,14 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
                                     color: ColorResource.black,
                                   ),
                                   CustomText(
-                                    displayShiftTime(attendanceProvider.shiftStart ?? "00:00",),
+                                    displayShiftTime(
+                                      attendanceProvider.panchingInfoModel?.data?.attendance?.clockIn ?? "00:00",
+                                    ),
                                     size: 12,
                                     weight: FontWeight.w400,
                                     color: ColorResource.gray,
                                   ),
-                                  SizedBox(height: 25),
+                                  const SizedBox(height: 25),
                                   CustomText(
                                     'Clock Out',
                                     size: 14,
@@ -830,9 +741,10 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
                                     color: ColorResource.black,
                                   ),
                                   CustomText(
-                                    attendanceProvider?.todayAttendanceModel?.data?.sessions != null &&
-                                        attendanceProvider!.todayAttendanceModel!.data!.sessions!.isNotEmpty
-                                        ? attendanceProvider.todayAttendanceModel!.data!.sessions!.last.clockOut.toString() ?? "" : "—",
+
+                                    displayShiftTime(
+                                      attendanceProvider.panchingInfoModel?.data?.attendance?.clockOut ?? "00:00",
+                                    ),
                                     size: 12,
                                     weight: FontWeight.w400,
                                     color: ColorResource.gray,
@@ -841,33 +753,38 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
                               ),
                             ],
                           ),
-                          SizedBox(height: 20),
+
+                          const SizedBox(height: 20),
+
+                          // Monthly Summary
                           CustomText(
                             'October ${DateTime.now().year} Summary',
                             size: 16,
                             weight: FontWeight.w700,
                             color: ColorResource.black,
                           ),
-                          SizedBox(height: 10),
+                          const SizedBox(height: 10),
                           weeklyCalendar(
-                            attendanceProvider.todayAttendanceModel?.data?.weeklySummary ?? [],
+                            attendanceProvider.todayAttendanceModel?.data
+                                ?.weeklySummary ??
+                                [],
                           ),
                         ],
                       ),
                     ),
                   ),
                 ),
+
                 if (isRefreshing)
                   const Positioned(
                     top: 0,
                     left: 0,
                     right: 0,
-                    child: Center(child:  LinearProgressIndicator(
+                    child: LinearProgressIndicator(
                       color: ColorResource.button1,
                       minHeight: 2,
-                    )),
+                    ),
                   ),
-
               ],
             ),
           ),
@@ -889,15 +806,14 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: weeklySummary.map((item) {
               final today = DateTime.now();
-              final itemDate = item.date != null
-                  ? DateTime.parse(item.date!)
-                  : null;
-              final isToday =
-                  itemDate != null &&
-                      itemDate.year == today.year &&
-                      itemDate.month == today.month &&
-                      itemDate.day == today.day;
+              final itemDate =
+              item.date != null ? DateTime.parse(item.date!) : null;
+              final isToday = itemDate != null &&
+                  itemDate.year == today.year &&
+                  itemDate.month == today.month &&
+                  itemDate.day == today.day;
               final color = getStatusColor(item);
+
               return Expanded(
                 child: Column(
                   children: [
@@ -966,7 +882,7 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
           decoration: BoxDecoration(color: color, shape: BoxShape.circle),
         ),
         const SizedBox(width: 6),
-        Text(text, style: TextStyle(fontSize: 12, color: Colors.grey)),
+        Text(text, style: const TextStyle(fontSize: 12, color: Colors.grey)),
       ],
     );
   }
@@ -988,10 +904,10 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
         decoration: ShapeDecoration(
           color: backgroundColor,
           shape: RoundedRectangleBorder(
-            side: BorderSide(width: 1, color: const Color(0xFFD9EAFB)),
+            side: const BorderSide(width: 1, color: Color(0xFFD9EAFB)),
             borderRadius: BorderRadius.circular(24),
           ),
-          shadows: [
+          shadows: const [
             BoxShadow(
               color: Color(0x0C000000),
               blurRadius: 2,
@@ -1002,7 +918,6 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
         ),
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
-          crossAxisAlignment: CrossAxisAlignment.center,
           children: [
             CustomImageView(
               imagePath: image,
@@ -1010,14 +925,14 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
               width: 50,
               fit: BoxFit.cover,
             ),
-            SizedBox(height: 10),
+            const SizedBox(height: 10),
             CustomText(
               title,
               size: 16,
               weight: FontWeight.w700,
               color: titleColor,
             ),
-            SizedBox(height: 10),
+            const SizedBox(height: 10),
             CustomText(
               subTitle,
               size: 10,

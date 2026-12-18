@@ -6,6 +6,7 @@ import 'package:nexwage/widget/commonAppButton.dart';
 import 'package:nexwage/widget/customImageView.dart';
 import 'package:nexwage/widget/custom_text.dart';
 import 'package:nexwage/widget/navigator_method.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../cmsScreen/ui/privacyPolicy.dart';
@@ -88,7 +89,10 @@ class _SettingScreenState extends State<SettingScreen> {
       },
     );
   }
-
+  Future<String> getAppVersion() async {
+    PackageInfo packageInfo = await PackageInfo.fromPlatform();
+    return packageInfo.version;
+  }
   Future<void> logoutUser(BuildContext context) async {
 
     final prefs = await SharedPreferences.getInstance();
@@ -102,67 +106,84 @@ class _SettingScreenState extends State<SettingScreen> {
   }
   @override
   Widget build(BuildContext context) {
-    return SafeArea(
-      top: false,
-        child: Scaffold(
-          appBar: CommonAppBar(title: 'Setting'),
-          backgroundColor: ColorResource.white,
-          body: SingleChildScrollView(
-            child: Padding(
-                padding: EdgeInsets.all(15),
-              child: Column(
-                children: [
-                  settingCard(
-                    image: AppImages.privacy,
-                    title: 'Privacy Policy',
-                    onTap: (){
-                      navPush(context: context, action: PrivaCyPolicy());
-                    },
-                  ),SizedBox(height: 10,),
-                  settingCard(
-                    image: AppImages.terms,
-                    title: 'Terms & Conditions',
-                    onTap: (){
-                      navPush(context: context, action: TermsConditions());
-                    },
-                  ),SizedBox(height: 10,),
-                  settingCard(
-                    image: AppImages.hrimage,
-                    title: 'HR Handbook',
-                    onTap: (){},
-                  ),SizedBox(height: 10,),
-                  settingCard(
-                    image: AppImages.Overlay,
-                    title: 'Company Policies',
-                    onTap: (){},
-                  ),
-                  SizedBox(height: 100,),
-                  GestureDetector(
-                    onTap: () {
-                      showLogoutDialog(context);
-                    },
-                    child: Center(
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Icon(Icons.logout, size: 25, color: ColorResource.red),
-                          SizedBox(width: 10),
-                          CustomText(
-                            'Logout',
-                            size: 16,
-                            weight: FontWeight.w600,
-                            color: ColorResource.red,
-                          )
-                        ],
-                      ),
-                    ),
-                  ),
-
-                ],
+    return FutureBuilder(
+        future: getAppVersion(),
+        builder: (context, snapshot) {
+          if (snapshot.connectionState == ConnectionState.waiting) {
+            return CustomText('App Version : Loading...');
+          }
+        return SafeArea(
+          top: false,
+            child: Scaffold(
+              appBar: CommonAppBar(title: 'Setting'),
+              backgroundColor: ColorResource.white,
+              bottomSheet: Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(15.0),
+                child: CustomText(
+                  'App Version : ${snapshot.data ?? "1.0.0"}',
+                  color: ColorResource.red,
+                  align: TextAlign.center,
+                ),
               ),
-            ),
-          ),
-        )
+              body: SingleChildScrollView(
+                child: Padding(
+                    padding: EdgeInsets.all(15),
+                  child: Column(
+                    children: [
+                      settingCard(
+                        image: AppImages.privacy,
+                        title: 'Privacy Policy',
+                        onTap: (){
+                          navPush(context: context, action: PrivaCyPolicy());
+                        },
+                      ),SizedBox(height: 10,),
+                      settingCard(
+                        image: AppImages.terms,
+                        title: 'Terms & Conditions',
+                        onTap: (){
+                          navPush(context: context, action: TermsConditions());
+                        },
+                      ),SizedBox(height: 10,),
+                      settingCard(
+                        image: AppImages.hrimage,
+                        title: 'HR Handbook',
+                        onTap: (){},
+                      ),SizedBox(height: 10,),
+                      settingCard(
+                        image: AppImages.Overlay,
+                        title: 'Company Policies',
+                        onTap: (){},
+                      ),
+                      SizedBox(height: 100,),
+                      GestureDetector(
+                        onTap: () {
+                          showLogoutDialog(context);
+                        },
+                        child: Center(
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Icon(Icons.logout, size: 25, color: ColorResource.red),
+                              SizedBox(width: 10),
+                              CustomText(
+                                'Logout',
+                                size: 16,
+                                weight: FontWeight.w600,
+                                color: ColorResource.red,
+                              )
+                            ],
+                          ),
+                        ),
+                      ),
+
+                    ],
+                  ),
+                ),
+              ),
+            )
+        );
+      }
     );
   }
   Widget settingCard({

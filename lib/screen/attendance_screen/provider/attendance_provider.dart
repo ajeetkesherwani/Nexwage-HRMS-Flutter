@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../model/attendance_model.dart';
 import '../model/panchOut_model.dart';
+import '../model/panching_info_model.dart';
 import '../model/today_attendance_model.dart';
 import '../repo/attendance_repo.dart';
 import 'dart:async';
@@ -50,7 +51,6 @@ class AttendanceProvider with ChangeNotifier {
       _postWalletResponse = response;
 
       if (response.status == true) {
-        // SUCCESS
         return response;
         _error = null;
       } else {
@@ -123,4 +123,20 @@ class AttendanceProvider with ChangeNotifier {
     loading = false;
     notifyListeners();
   }
+
+  PanchingInfoModel? panchingInfoModel;
+  bool loadingPunchInfo = false;
+
+  Future<void> getPunchInInfo({bool isRefresh = false}) async {
+    loading = true;
+    notifyListeners();
+    try {
+      panchingInfoModel = await _repo.getPunchInInfo();
+    } catch (e) {
+      debugPrint("TodayAttendance API ERROR: $e");
+    }
+    loading = false;
+    notifyListeners();
+  }
+
 }

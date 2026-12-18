@@ -1,5 +1,8 @@
 plugins {
     id("com.android.application")
+    // START: FlutterFire Configuration
+    id("com.google.gms.google-services")
+    // END: FlutterFire Configuration
     id("org.jetbrains.kotlin.android")
     id("dev.flutter.flutter-gradle-plugin")
 }
@@ -40,6 +43,7 @@ android {
     }
 
     compileOptions {
+        isCoreLibraryDesugaringEnabled = true
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
@@ -51,4 +55,9 @@ android {
 
 flutter {
     source = "../.."
+}
+
+dependencies {
+    // If Gradle asks for a newer 2.x version during build, update 2.1.4 to that version
+    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
 }

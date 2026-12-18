@@ -20,6 +20,7 @@ class LeaveScreen extends StatefulWidget {
 }
 
 class _LeaveScreenState extends State<LeaveScreen> {
+
   @override
   void initState() {
     super.initState();
@@ -28,6 +29,7 @@ class _LeaveScreenState extends State<LeaveScreen> {
       Provider.of<LeaveProvider>(context, listen: false).getwithdrawnData( id: '');
     });
   }
+
   bool isRefreshing = false;
   Future<void> _handleRefresh() async {
     setState(() {
@@ -260,7 +262,7 @@ class _LeaveScreenState extends State<LeaveScreen> {
             weight: FontWeight.w700,
             color: ColorResource.black,
           ),
-          
+
           CustomText(
             '$days Days • Applied on $appliedDate',
             size: 12,
@@ -269,7 +271,7 @@ class _LeaveScreenState extends State<LeaveScreen> {
           ),
 
           SizedBox(height: 10),
-         // if (requestLeave.status == 'APPROVED')
+
           if (requestLeave.status == 'Pending')
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,

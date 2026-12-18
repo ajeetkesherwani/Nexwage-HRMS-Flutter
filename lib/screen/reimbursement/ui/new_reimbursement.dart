@@ -360,7 +360,90 @@ class _NewReimbursementState extends State<NewReimbursement> {
                           ),
                         ),
                         SizedBox(height: 20,),
-                        CommonAppButton (
+                        // CommonAppButton (
+                        //   text: 'Submit Claim',
+                        //   backgroundColor1: ColorResource.button1,
+                        //   backgroundColor2: ColorResource.button1,
+                        //   isLoading: provider.isLoading,
+                        //   onPressed: () async {
+                        //
+                        //     if (provider.selectedCategoryId == null ||
+                        //         provider.selectedCategoryId.toString().isEmpty) {
+                        //       Fluttertoast.showToast(
+                        //         msg: "Please select category",
+                        //         toastLength: Toast.LENGTH_SHORT,
+                        //         gravity: ToastGravity.BOTTOM,
+                        //       );
+                        //       return;
+                        //     }
+                        //     if (startDateController.text.trim().isEmpty) {
+                        //       Fluttertoast.showToast(
+                        //         msg: "Please Enter Start Date",
+                        //         toastLength: Toast.LENGTH_SHORT,
+                        //         gravity: ToastGravity.BOTTOM,
+                        //       );
+                        //       return;
+                        //     }
+                        //     if (endDateController.text.trim().isEmpty) {
+                        //       Fluttertoast.showToast(
+                        //         msg: "Please enter End Date",
+                        //         toastLength: Toast.LENGTH_SHORT,
+                        //         gravity: ToastGravity.BOTTOM,
+                        //       );
+                        //       return;
+                        //     }
+                        //     if (amountController.text.trim().isEmpty) {
+                        //       Fluttertoast.showToast(
+                        //         msg: "Please enter amount",
+                        //         toastLength: Toast.LENGTH_SHORT,
+                        //         gravity: ToastGravity.BOTTOM,
+                        //       );
+                        //       return;
+                        //     }
+                        //
+                        //     if (descptionController.text.trim().isEmpty) {
+                        //       Fluttertoast.showToast(
+                        //         msg: "Please enter description",
+                        //         toastLength: Toast.LENGTH_SHORT,
+                        //         gravity: ToastGravity.BOTTOM,
+                        //       );
+                        //       return;
+                        //     }
+                        //
+                        //     final success = await provider.postReimbursementDetails(
+                        //       category_id: provider.selectedCategoryId.toString(),
+                        //       amount: amountController.text.trim(),
+                        //       description: descptionController.text.trim(),
+                        //       start_date: startDateController.text.trim(),
+                        //       end_date: endDateController.text.trim(),
+                        //       receipt_file: selectedImage,
+                        //     );
+                        //
+                        //     if (success) {
+                        //       Fluttertoast.showToast(
+                        //         msg: "Reimbursement submitted successfully",
+                        //         toastLength: Toast.LENGTH_SHORT,
+                        //         gravity: ToastGravity.BOTTOM,
+                        //       );
+                        //
+                        //       categoryController.clear();
+                        //       amountController.clear();
+                        //       descptionController.clear();
+                        //       startDateController.clear();
+                        //       endDateController.clear();
+                        //
+                        //
+                        //     } else {
+                        //       Fluttertoast.showToast(
+                        //         msg: "Failed to submit reimbursement",
+                        //         toastLength: Toast.LENGTH_SHORT,
+                        //         gravity: ToastGravity.BOTTOM,
+                        //       );
+                        //     }
+                        //   },
+                        // ),
+
+                        CommonAppButton(
                           text: 'Submit Claim',
                           backgroundColor1: ColorResource.button1,
                           backgroundColor2: ColorResource.button1,
@@ -369,44 +452,27 @@ class _NewReimbursementState extends State<NewReimbursement> {
 
                             if (provider.selectedCategoryId == null ||
                                 provider.selectedCategoryId.toString().isEmpty) {
-                              Fluttertoast.showToast(
-                                msg: "Please select category",
-                                toastLength: Toast.LENGTH_SHORT,
-                                gravity: ToastGravity.BOTTOM,
-                              );
+                              Fluttertoast.showToast(msg: "Please select category");
                               return;
                             }
+
                             if (startDateController.text.trim().isEmpty) {
-                              Fluttertoast.showToast(
-                                msg: "Please Enter Start Date",
-                                toastLength: Toast.LENGTH_SHORT,
-                                gravity: ToastGravity.BOTTOM,
-                              );
+                              Fluttertoast.showToast(msg: "Please Enter Start Date");
                               return;
                             }
+
                             if (endDateController.text.trim().isEmpty) {
-                              Fluttertoast.showToast(
-                                msg: "Please enter End Date",
-                                toastLength: Toast.LENGTH_SHORT,
-                                gravity: ToastGravity.BOTTOM,
-                              );
+                              Fluttertoast.showToast(msg: "Please enter End Date");
                               return;
                             }
+
                             if (amountController.text.trim().isEmpty) {
-                              Fluttertoast.showToast(
-                                msg: "Please enter amount",
-                                toastLength: Toast.LENGTH_SHORT,
-                                gravity: ToastGravity.BOTTOM,
-                              );
+                              Fluttertoast.showToast(msg: "Please enter amount");
                               return;
                             }
 
                             if (descptionController.text.trim().isEmpty) {
-                              Fluttertoast.showToast(
-                                msg: "Please enter description",
-                                toastLength: Toast.LENGTH_SHORT,
-                                gravity: ToastGravity.BOTTOM,
-                              );
+                              Fluttertoast.showToast(msg: "Please enter description");
                               return;
                             }
 
@@ -419,7 +485,10 @@ class _NewReimbursementState extends State<NewReimbursement> {
                               receipt_file: selectedImage,
                             );
 
+                            if (!context.mounted) return;
+
                             if (success) {
+
                               Fluttertoast.showToast(
                                 msg: "Reimbursement submitted successfully",
                                 toastLength: Toast.LENGTH_SHORT,
@@ -432,10 +501,13 @@ class _NewReimbursementState extends State<NewReimbursement> {
                               startDateController.clear();
                               endDateController.clear();
 
+                              selectedImage = null;
+
+                              Navigator.pop(context);
 
                             } else {
                               Fluttertoast.showToast(
-                                msg: "Failed to submit reimbursement",
+                                msg: provider.reimbursementMessage,
                                 toastLength: Toast.LENGTH_SHORT,
                                 gravity: ToastGravity.BOTTOM,
                               );

@@ -490,30 +490,36 @@ class NetworkApiServices extends BaseApiServices {
   Future<dynamic> postMultipartApiWithToken({
     required String url,
     required Map<String, dynamic> fields,
-    required Map<String, File> files,   // ✅ multiple files
+    Map<String, File>? files,
   }) async {
-    SharedPreferences pref = await SharedPreferences.getInstance();
-    var token = pref.getString("auth_token");
+    final SharedPreferences pref = await SharedPreferences.getInstance();
+    final String? token = pref.getString("auth_token");
 
-    var request = http.MultipartRequest('POST', Uri.parse(url));
+    final request = http.MultipartRequest(
+      'POST',
+      Uri.parse(url),
+    );
 
     request.headers.addAll({
       'Authorization': 'Bearer $token',
+      'Accept': 'application/json',
     });
 
-    // ✅ Add fields
     fields.forEach((key, value) {
-      request.fields[key] = value.toString();
+      if (value != null) {
+        request.fields[key] = value.toString();
+      }
     });
 
-    // ✅ Add multiple images
-    for (var entry in files.entries) {
-      request.files.add(
-        await http.MultipartFile.fromPath(
-          entry.key,     // profileImage, vehicleRcFrontImage...
-          entry.value.path,
-        ),
-      );
+    if (files != null && files.isNotEmpty) {
+      for (final entry in files.entries) {
+        request.files.add(
+          await http.MultipartFile.fromPath(
+            entry.key,
+            entry.value.path,
+          ),
+        );
+      }
     }
 
     http.StreamedResponse streamedResponse;
@@ -640,7 +646,59 @@ class NetworkApiServices extends BaseApiServices {
 
     return responseJson;
   }
+  Future<dynamic> postMultipartMultiImageApiWithToken({
+    required String url,
+    required Map<String, String> fields,
+    required Map<String, File> files,
+  }) async {
+    SharedPreferences pref = await SharedPreferences.getInstance();
+    var token = pref.getString("auth_token");
 
+    if (kDebugMode) {
+      log("Uploading to: $url");
+      log("Token: $token");
+      log("Fields: $fields");
+      log("Files: ${files.keys}");
+    }
+
+    var request = http.MultipartRequest('POST', Uri.parse(url));
+
+    request.headers.addAll({
+      'Authorization': 'Bearer $token',
+      'Accept': 'application/json',
+    });
+
+    request.fields.addAll(fields);
+
+    for (var entry in files.entries) {
+      request.files.add(
+        await http.MultipartFile.fromPath(
+          entry.key,
+          entry.value.path,
+        ),
+      );
+    }
+
+    http.StreamedResponse streamedResponse;
+
+    try {
+      streamedResponse =
+      await request.send().timeout(const Duration(seconds: 20));
+    } on SocketException {
+      throw InternetException('No internet connection');
+    } on TimeoutException {
+      throw RequestTimeOut('Request timed out');
+    }
+
+    final response = await http.Response.fromStream(streamedResponse);
+    final responseJson = returnResponse(response);
+
+    if (kDebugMode) {
+      log("Multipart API Response from $url ===>>> \n$responseJson");
+    }
+
+    return responseJson;
+  }
 
   @override
   Future<dynamic> multipartWithPrimaryApi({

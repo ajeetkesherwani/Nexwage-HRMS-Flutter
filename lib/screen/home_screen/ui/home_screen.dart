@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:nexwage/screen/home_screen/provider/home_provider.dart';
 import 'package:nexwage/screen/home_screen/ui/dailBox/showPunchOutConfirmDialog.dart';
@@ -17,12 +18,12 @@ import '../../../util/core/device_id/device_service.dart';
 import '../../attendance_screen/provider/attendance_provider.dart';
 import '../../holidays/ui/holidays_Screen.dart';
 import '../../hr_reports/ui/hr_reports.dart';
+import '../../notification/ui/notification_screen.dart';
 import '../../profile/provider/profile_provider.dart';
 import '../../project/ui/project_screen.dart';
 import '../../reimbursement/ui/reimbursement_screen.dart';
 import '../../tasks/ui/tasks_screen.dart';
 import '../../tickets/ui/tickets_screen.dart';
-import 'package:flutter/services.dart';
 import 'Announecement.dart';
 import '_buildCardItem.dart';
 import 'hedingTitle.dart';
@@ -36,10 +37,10 @@ class HomeScreen extends StatefulWidget {
 }
 
 class _HomeScreenState extends State<HomeScreen> {
-
   Timer? _timer;
   Duration _duration = Duration.zero;
   bool isPunchedIn = false;
+  bool isPunchedOut = false;
   bool _isPunchingIn = false;
   bool _isPunchingOut = false;
   String deviceId = "";
@@ -48,21 +49,6 @@ class _HomeScreenState extends State<HomeScreen> {
   void initState() {
     super.initState();
     loadInitialData();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      restoreShiftAndTimer();
-    });
-  }
-
-  bool _isAttendanceLoading = false;
-
-  void loadInitialData() async {
-    loadDeviceId();
-    final profileProvider = Provider.of<ProfileProvider>(context, listen: false,);
-    final appProvider = Provider.of<AppVersionProvider>(context, listen: false);
-    final homeProvider = Provider.of<HomeProvider>(context, listen: false);
-    await profileProvider.getProfileData();
-    await appProvider.fetchAppVersion();
-    await homeProvider.getHomeData();
   }
 
   @override
@@ -71,8 +57,23 @@ class _HomeScreenState extends State<HomeScreen> {
     super.dispose();
   }
 
-  void loadDeviceId() async {
-    String id = await DeviceService.getDeviceId();
+  Future<void> loadInitialData() async {
+    loadDeviceId();
+    final profileProvider = Provider.of<ProfileProvider>(context, listen: false);
+    final appProvider = Provider.of<AppVersionProvider>(context, listen: false);
+    final homeProvider = Provider.of<HomeProvider>(context, listen: false);
+    final attendanceProvider = Provider.of<AttendanceProvider>(context, listen: false);
+    await profileProvider.getProfileData();
+    await appProvider.fetchAppVersion();
+    await homeProvider.getHomeData();
+    await attendanceProvider.getPunchInInfo();
+
+    if (!mounted) return;
+    await syncAttendanceFromApi(attendanceProvider);
+  }
+
+  Future<void> loadDeviceId() async {
+    final String id = await DeviceService.getDeviceId();
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString('deviceId', id);
     if (mounted) {
@@ -89,91 +90,165 @@ class _HomeScreenState extends State<HomeScreen> {
     final seconds = twoDigits(_duration.inSeconds.remainder(60));
     return "$hours:$minutes:$seconds";
   }
-  Future<void> restoreShiftAndTimer() async {
+
+  DateTime? _parseServerDateTime(String? timeStr, {String? dateStr}) {
+    if (timeStr == null || timeStr.trim().isEmpty) return null;
+    final raw = timeStr.trim();
+    final direct = DateTime.tryParse(raw);
+    if (direct != null) {
+      return direct.isUtc ? direct.toLocal() : direct;
+    }
+
+    final baseDate = (dateStr != null && dateStr.trim().isNotEmpty)
+        ? (DateTime.tryParse(dateStr.trim()) ?? DateTime.now())
+        : DateTime.now();
+
+    final upper = raw.toUpperCase();
+    final bool hasAmPm = upper.contains('AM') || upper.contains('PM');
+    final cleanTime = upper.replaceAll('AM', '').replaceAll('PM', '').trim();
+    final parts = cleanTime.split(':');
+    if (parts.length < 2) return null;
+
+    int hour = int.tryParse(parts[0].trim()) ?? 0;
+    final int minute = int.tryParse(parts[1].trim()) ?? 0;
+    final int second = parts.length >= 3
+        ? (int.tryParse(parts[2].split('.')[0].trim()) ?? 0)
+        : 0;
+
+    if (hasAmPm) {
+      if (upper.contains('PM') && hour < 12) hour += 12;
+      if (upper.contains('AM') && hour == 12) hour = 0;
+    }
+
+    return DateTime(
+      baseDate.year,
+      baseDate.month,
+      baseDate.day,
+      hour,
+      minute,
+      second,
+    );
+  }
+
+  Duration _calculateWorkedDuration(DateTime punchIn, DateTime punchOut) {
+    DateTime end = punchOut;
+    if (end.isBefore(punchIn)) {
+      end = end.add(const Duration(days: 1)); // Night shift support
+    }
+    final diff = end.difference(punchIn);
+    return diff.isNegative ? Duration.zero : diff;
+  }
+
+  bool _isSameDay(DateTime a, DateTime b) =>
+      a.year == b.year && a.month == b.month && a.day == b.day;
+
+  Future<void> syncAttendanceFromApi(AttendanceProvider attendanceProvider) async {
     try {
       final prefs = await SharedPreferences.getInstance();
-      final shiftStart = prefs.getString('shiftStart');
-      final shiftEnd = prefs.getString('shiftEnd');
-      final punchTimeStr = prefs.getString('punchTime');
-      if (shiftStart == null ||
-          shiftEnd == null ||
-          punchTimeStr == null) {
-        return;
+      final info = attendanceProvider.panchingInfoModel?.data;
+      if (info == null) return;
+
+      if (info.shift?.start != null && info.shift!.start!.isNotEmpty) {
+        attendanceProvider.shiftStart = info.shift!.start!;
       }
-      final punchTime = DateTime.tryParse(punchTimeStr);
-      if (punchTime == null) {
-        await prefs.remove('shiftStart');
-        await prefs.remove('shiftEnd');
+      if (info.shift?.end != null && info.shift!.end!.isNotEmpty) {
+        attendanceProvider.shiftEnd = info.shift!.end!;
+      }
+
+      final bool apiPunchedIn = info.isPunchedIn ?? false;
+      final bool apiPunchedOut = info.isPunchedOut ?? false;
+      final attendance = info.attendance;
+
+      _timer?.cancel();
+
+      if (!apiPunchedIn && !apiPunchedOut) {
         await prefs.remove('punchTime');
+        if (!mounted) return;
+        setState(() {
+          isPunchedIn = false;
+          isPunchedOut = false;
+          _duration = Duration.zero;
+        });
         return;
       }
-      final now = DateTime.now();
-      if (punchTime.year == now.year &&
-          punchTime.month == now.month &&
-          punchTime.day == now.day) {
-        final attendanceProvider =
-        Provider.of<AttendanceProvider>(
-          context,
-          listen: false,
+
+      final DateTime? punchInDT = _parseServerDateTime(
+        attendance?.clockIn,
+        dateStr: attendance?.attendanceDate,
+      );
+
+      if (apiPunchedIn && apiPunchedOut) {
+        final DateTime? punchOutDT = _parseServerDateTime(
+          attendance?.clockOut,
+          dateStr: attendance?.attendanceDate,
         );
-        attendanceProvider.shiftStart = shiftStart;
-        attendanceProvider.shiftEnd = shiftEnd;
+
+        final Duration workedDuration =
+        (punchInDT != null && punchOutDT != null)
+            ? _calculateWorkedDuration(punchInDT, punchOutDT)
+            : _duration;
+
+        await prefs.remove('punchTime');
         if (!mounted) return;
         setState(() {
           isPunchedIn = true;
-          if (now.isBefore(punchTime)) {
-            _duration = Duration.zero;
-          } else {
-            _duration = now.difference(punchTime);
+          isPunchedOut = true;
+          _duration = workedDuration;
+        });
+        return;
+      }
+      if (apiPunchedIn && !apiPunchedOut) {
+        DateTime? startDT = punchInDT;
+
+        if (startDT != null) {
+          await prefs.setString('punchTime', startDT.toIso8601String());
+        } else {
+          final savedStr = prefs.getString('punchTime');
+          final savedDT = savedStr != null ? DateTime.tryParse(savedStr) : null;
+          if (savedDT != null && _isSameDay(savedDT, DateTime.now())) {
+            startDT = savedDT;
           }
+        }
+
+        if (!mounted) return;
+        setState(() {
+          isPunchedIn = true;
+          isPunchedOut = false;
         });
 
-        startTimerFromPunchTime(punchTime);
-      } else {
-        await prefs.remove('shiftStart');
-        await prefs.remove('shiftEnd');
-        await prefs.remove('punchTime');
+        if (startDT != null) {
+          startTimerFromPunchTime(startDT);
+        }
       }
     } catch (e) {
-      debugPrint("restoreShiftAndTimer ERROR: $e");
+      debugPrint("syncAttendanceFromApi ERROR: $e");
     }
   }
 
   void startTimerFromPunchTime(DateTime punchTime) {
     _timer?.cancel();
     if (!mounted) return;
-    setState(() {
-      isPunchedIn = true;
-    });
 
     void updateTimer() {
       if (!mounted) return;
       final now = DateTime.now();
       setState(() {
-        if (now.isBefore(punchTime)) {
-          _duration = Duration.zero;
-        } else {
-          _duration = now.difference(punchTime);
-        }
+        _duration = now.isBefore(punchTime)
+            ? Duration.zero
+            : now.difference(punchTime);
       });
     }
 
     updateTimer();
-    _timer = Timer.periodic(
-      const Duration(seconds: 1),
-          (_) {
-        updateTimer();
-      },
-    );
+    _timer = Timer.periodic(const Duration(seconds: 1), (_) => updateTimer());
   }
-
 
   String formatTime(String time) {
     try {
       final parts = time.split(":");
       int hour = int.parse(parts[0]);
-      int minute = int.parse(parts[1]);
-      String period = hour >= 12 ? "PM" : "AM";
+      final int minute = int.parse(parts[1]);
+      final String period = hour >= 12 ? "PM" : "AM";
       hour = hour % 12 == 0 ? 12 : hour % 12;
       return "$hour:${minute.toString().padLeft(2, '0')} $period";
     } catch (e) {
@@ -181,63 +256,28 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
-  void startTimer(String startTime) {
-    final attendanceProvider = Provider.of<AttendanceProvider>(context, listen: false,);
-    try {
-      setState(() {
-        isPunchedIn = true;
-      });
-      final now = DateTime.now();
-      final startParts = startTime.split(":");
-      final startDateTime = DateTime(
-        now.year,
-        now.month,
-        now.day,
-        int.parse(startParts[0]),
-        int.parse(startParts[1]),
-      );
-      _timer?.cancel();
-      _timer = Timer.periodic(const Duration(seconds: 1), (_) {
-        if (!mounted) return;
-        final currentTime = DateTime.now();
-        setState(() {
-          if (currentTime.isBefore(startDateTime)) {
-            _duration = Duration.zero;
-          } else {
-            _duration = currentTime.difference(startDateTime);
-          }
-        });
-      });
-    } catch (e) {
-      debugPrint("Timer Error: $e");
-      setState(() {
-        isPunchedIn = false;
-      });
+  String displayShiftTime(String? time) {
+    if (time == null || time.trim().isEmpty || time == "00:00") {
+      return "00:00";
     }
+    return formatTime(time);
   }
 
-
   Future<void> getLocationData(BuildContext context) async {
-    if (_isPunchingIn) {
-      debugPrint("Punch-in already in progress...");
+    if (_isPunchingIn || _isPunchingOut || (isPunchedIn && isPunchedOut)) {
       return;
     }
 
-    _isPunchingIn = true;
+    setState(() => _isPunchingIn = true);
 
     try {
       final attendanceProvider =
-      Provider.of<AttendanceProvider>(
-        context,
-        listen: false,
-      );
+      Provider.of<AttendanceProvider>(context, listen: false);
       final Position? position = await getUserLocation();
       if (position == null) {
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text("Unable to fetch location"),
-            ),
+            const SnackBar(content: Text("Unable to fetch location")),
           );
         }
         return;
@@ -258,35 +298,15 @@ class _HomeScreenState extends State<HomeScreen> {
         officeLng,
       );
 
-      debugPrint("=================================");
-      debugPrint("USER LOCATION : $latitude, $longitude");
-      debugPrint("OFFICE LOCATION : $officeLat, $officeLng");
-      debugPrint("DISTANCE : $distance meters");
-      debugPrint("ALLOWED RADIUS : $allowedRadius meters");
-      debugPrint("ALLOW OUTSIDE : $allowOutside");
-      debugPrint("DEVICE ID : $deviceId");
-      debugPrint("=================================");
-
       if (!(allowOutside || distance <= allowedRadius)) {
         if (mounted) {
-          ShowDailBox.showOutOfRangeDialog(
-            context,
-            distance,
-          );
+          ShowDailBox.showOutOfRangeDialog(context, distance);
         }
-
         return;
       }
 
       final DateTime now = DateTime.now();
-      final String currentTimestamp =
-      now.toIso8601String();
-      debugPrint("=================================");
-      debugPrint("ATTENDANCE TIME");
-      debugPrint("DEVICE DATE TIME : $now");
-      debugPrint("TIMESTAMP        : $currentTimestamp");
-      debugPrint("=================================");
-      debugPrint("Sending punch-in request...");
+      final String currentTimestamp = now.toIso8601String();
 
       final checkInResponse = await attendanceProvider.PostAttendanceData(
         latitude: latitude,
@@ -295,254 +315,202 @@ class _HomeScreenState extends State<HomeScreen> {
         timestamp: currentTimestamp,
       );
 
-      debugPrint("=================================");
-      debugPrint("PUNCH-IN API RESPONSE");
-      debugPrint("BACKEND PUNCH TIME : ""${checkInResponse?.data?.punchInTime}",);
-      debugPrint("BACKEND DATE : ""${checkInResponse?.data?.attendanceDate}",);
-      debugPrint("=================================");
-
-      if (!mounted) {
-        return;
-      }
+      if (!mounted) return;
 
       if (attendanceProvider.error == null) {
         final data = checkInResponse?.data;
-        if (data == null) {
-          debugPrint(
-            "WARNING: Punch-in response data is null",
-          );
-
+        if (data == null || (data.punchInTime ?? "").isEmpty) {
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(
-              content: Text(
-                "Punch-in response is empty",
-              ),
+              content: Text("Punch-in time was not received from server"),
             ),
           );
-
           return;
         }
 
-        final String punchInTime = data.punchInTime ?? "";
-        final String shiftEnd = data.shift?.end ?? "18:30:00";
+        final DateTime punchInDT = _parseServerDateTime(
+          data.punchInTime,
+          dateStr: data.attendanceDate,
+        ) ??
+            now;
 
-        debugPrint("=================================");
-        debugPrint("ATTENDANCE SUCCESS");
-        debugPrint("PUNCH IN TIME : $punchInTime");
-        debugPrint("SHIFT END     : $shiftEnd");
-        debugPrint("SENT TIMESTAMP: $currentTimestamp");
-        debugPrint("=================================");
+        await prefs.setString('punchTime', punchInDT.toIso8601String());
 
-        if (punchInTime.isEmpty) {
-          debugPrint("WARNING: Backend did not return punchInTime",);
+        setState(() {
+          isPunchedIn = true;
+          isPunchedOut = false;
+        });
+        startTimerFromPunchTime(punchInDT);
 
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text(
-                "Punch-in time was not received from server",
-              ),
-            ),
-          );
+        await attendanceProvider.getPunchInInfo();
+        if (!mounted) return;
+        await syncAttendanceFromApi(attendanceProvider);
 
-          return;
-        }
-
-        await prefs.setString('shiftStart', punchInTime,);
-        await prefs.setString('shiftEnd', shiftEnd,);
-        await prefs.setString('punchTime', currentTimestamp,);
-        attendanceProvider.shiftStart = punchInTime;
-        attendanceProvider.shiftEnd = shiftEnd;
-
-        final DateTime? punchDateTime = DateTime.tryParse(currentTimestamp);
-        if (punchDateTime != null) {
-          startTimerFromPunchTime(
-            punchDateTime,
-          );
-        } else {
-          debugPrint(
-            "ERROR: Could not parse punch timestamp: "
-                "$currentTimestamp",
-          );
-        }
-        ShowDailBox.showAttendanceSuccessDialog(
-          context,
-        );
-      }
-      else if (attendanceProvider.error!
-          .toLowerCase()
-          .contains("already")) {
-        debugPrint(
-          "Attendance already marked.",
-        );
-
-        final String? existingStart =
-            attendanceProvider.startTime;
-
-        if (existingStart != null &&
-            existingStart.isNotEmpty) {
-          await prefs.setString(
-            'shiftStart',
-            existingStart,
-          );
-        }
-
-        ShowDailBox.showAlreadyMarkedDialog(
-          context,
-        );
-      }
-
-      else {
-        debugPrint("=================================",);
-        debugPrint("PUNCH-IN API ERROR:",);
-        debugPrint(attendanceProvider.error,);
-        debugPrint("=================================",);
-
+        ShowDailBox.showAttendanceSuccessDialog(context);
+      } else if (attendanceProvider.error!.toLowerCase().contains("already")) {
+        await attendanceProvider.getPunchInInfo();
+        if (!mounted) return;
+        await syncAttendanceFromApi(attendanceProvider);
+        ShowDailBox.showAlreadyMarkedDialog(context);
+      } else {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              attendanceProvider.error!,
-            ),
-          ),
+          SnackBar(content: Text(attendanceProvider.error!)),
         );
       }
     } catch (e, stackTrace) {
-
-      debugPrint("=================================",);
-      debugPrint("PUNCH-IN EXCEPTION",);
-      debugPrint("ERROR: $e",);
-      debugPrint("STACK TRACE: $stackTrace",);
-      debugPrint("=================================",);
-
+      debugPrint("PUNCH-IN EXCEPTION: $e");
+      debugPrint("STACK TRACE: $stackTrace");
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text(
-              "Something went wrong",
-            ),
-          ),
+          const SnackBar(content: Text("Something went wrong")),
         );
       }
     } finally {
-      // Always allow another punch-in attempt
-      _isPunchingIn = false;
+      if (mounted) {
+        setState(() => _isPunchingIn = false);
+      }
     }
   }
 
-  String displayShiftTime(String? time) {
-    if (time == null || time.trim().isEmpty || time == "00:00") {
-      return "00:00";
+  Future<void> punchOut(BuildContext context) async {
+    if (_isPunchingOut || _isPunchingIn || (isPunchedIn && isPunchedOut)) {
+      return;
     }
 
-    return formatTime(time);
-  }
+    setState(() => _isPunchingOut = true);
 
-  void punchOut(BuildContext context) async {
     try {
-      final attendanceProvider = Provider.of<AttendanceProvider>(context, listen: false,);
-      Position? position = await getUserLocation();
+      final attendanceProvider =
+      Provider.of<AttendanceProvider>(context, listen: false);
+      final Position? position = await getUserLocation();
       if (position == null) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text("Unable to fetch location")),
-        );
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text("Unable to fetch location")),
+          );
+        }
         return;
       }
-      double latitude = position.latitude;
-      double longitude = position.longitude;
+
+      final double latitude = position.latitude;
+      final double longitude = position.longitude;
       final prefs = await SharedPreferences.getInstance();
-      double officeLat = prefs.getDouble('officeLatitude') ?? 0.0;
-      double officeLng = prefs.getDouble('officeLongitude') ?? 0.0;
-      double allowedRadius = prefs.getDouble('attendanceRadius') ?? 100;
-      bool allowOutside = prefs.getBool('allowOutsideLocation') ?? false;
-      double distance = Geolocator.distanceBetween(
+      final double officeLat = prefs.getDouble('officeLatitude') ?? 0.0;
+      final double officeLng = prefs.getDouble('officeLongitude') ?? 0.0;
+      final double allowedRadius = prefs.getDouble('attendanceRadius') ?? 100.0;
+      final bool allowOutside = prefs.getBool('allowOutsideLocation') ?? false;
+
+      final double distance = Geolocator.distanceBetween(
         latitude,
         longitude,
         officeLat,
         officeLng,
       );
 
-      debugPrint(" USER LOCATION: $latitude , $longitude");
-      debugPrint(" OFFICE LOCATION: $officeLat , $officeLng");
-      debugPrint(" DISTANCE: $distance meters");
-      debugPrint(" DEVICE ID: $deviceId");
       if (!(allowOutside || distance <= allowedRadius)) {
-        ShowDailBox.showOutOfRangeDialog(context, distance);
+        if (mounted) {
+          ShowDailBox.showOutOfRangeDialog(context, distance);
+        }
         return;
       }
+
       final currentTimestamp = await attendanceProvider.getPublicTime();
       if (currentTimestamp == null) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(const SnackBar(content: Text("Unable to fetch time")));
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text("Unable to fetch time")),
+          );
+        }
         return;
       }
-      final checkInResponse = await attendanceProvider.PostAttendanceOutData(
+
+      final checkOutResponse = await attendanceProvider.PostAttendanceOutData(
         latitude: latitude,
         longitude: longitude,
         timestamp: currentTimestamp,
       );
+
+      if (!mounted) return;
+
       if (attendanceProvider.error == null) {
-        final data = attendanceProvider.panchOutResponse?.data;
-        if (data != null) {
-          final prefs = await SharedPreferences.getInstance();
-          final shiftStart = checkInResponse?.data!.punchInTime!;
-          String shiftEnd = data.punchOutTime ?? "18:00";
-          await prefs.remove('shiftStart');
-          await prefs.remove('shiftEnd');
-          await prefs.remove('punchTime');
-          attendanceProvider.shiftStart = shiftStart;
-          attendanceProvider.shiftEnd = shiftEnd;
-        }
-        ShowDailBox.showPunchOutConfirmDialog(context);
+        _timer?.cancel();
+
+        final data =
+            checkOutResponse?.data ?? attendanceProvider.panchOutResponse?.data;
+
+        final DateTime? punchInDT = _parseServerDateTime(
+          data?.punchInTime,
+        );
+        final DateTime? punchOutDT = _parseServerDateTime(
+          data?.punchOutTime,
+        );
+
+        final Duration workedDuration =
+        (punchInDT != null && punchOutDT != null)
+            ? _calculateWorkedDuration(punchInDT, punchOutDT)
+            : _duration;
+
+        await prefs.remove('punchTime');
+
         setState(() {
-          isPunchedIn = false;
-          _timer?.cancel();
-          _duration = Duration.zero;
+          isPunchedIn = true;
+          isPunchedOut = true;
+          _duration = workedDuration;
         });
+
+        await attendanceProvider.getPunchInInfo();
+        if (!mounted) return;
+        await syncAttendanceFromApi(attendanceProvider);
+
+        ShowDailBox.showPunchOutConfirmDialog(context);
       } else if (attendanceProvider.error!.toLowerCase().contains("already")) {
-        await prefs.setString('shiftStart', attendanceProvider.startTime!);
+        await attendanceProvider.getPunchInInfo();
+        if (!mounted) return;
+        await syncAttendanceFromApi(attendanceProvider);
         ShowDailBox.showAlreadyMarkedDialog(context);
       } else {
-        debugPrint(" API ERROR: ${attendanceProvider.error}");
-
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text(attendanceProvider.error!)));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(attendanceProvider.error!)),
+        );
       }
     } catch (e) {
-      debugPrint(" ERROR: $e");
-
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text("Something went wrong")));
+      debugPrint("PUNCH-OUT ERROR: $e");
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text("Something went wrong")),
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _isPunchingOut = false);
+      }
     }
   }
 
   Future<Position?> getUserLocation() async {
-    bool serviceEnabled;
-    LocationPermission permission;
-    serviceEnabled = await Geolocator.isLocationServiceEnabled();
+    final bool serviceEnabled = await Geolocator.isLocationServiceEnabled();
     if (!serviceEnabled) {
-      print('Location services are disabled');
+      debugPrint('Location services are disabled');
       return null;
     }
-    permission = await Geolocator.checkPermission();
+
+    LocationPermission permission = await Geolocator.checkPermission();
     if (permission == LocationPermission.denied) {
       permission = await Geolocator.requestPermission();
       if (permission == LocationPermission.denied) {
-        print('Location permission denied');
+        debugPrint('Location permission denied');
         return null;
       }
     }
 
     if (permission == LocationPermission.deniedForever) {
-      print('Location permission permanently denied');
+      debugPrint('Location permission permanently denied');
       return null;
     }
-    Position position = await Geolocator.getCurrentPosition(
+
+    return await Geolocator.getCurrentPosition(
       desiredAccuracy: LocationAccuracy.high,
     );
-
-    return position;
   }
 
   String getGreeting() {
@@ -554,239 +522,311 @@ class _HomeScreenState extends State<HomeScreen> {
 
   @override
   Widget build(BuildContext context) {
-  //  restoreShiftAndTimer();
-    return Consumer4<ProfileProvider, AppVersionProvider, AttendanceProvider, HomeProvider>(
+    return Consumer4<ProfileProvider, AppVersionProvider, AttendanceProvider,
+        HomeProvider>(
       builder: (context, profileprovider, appProvider, attendanceProvider, homeProvder, child,) {
-            return Scaffold(
-              body: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+        final bool isShiftCompleted = isPunchedIn && isPunchedOut;
+
+        final String statusText = isShiftCompleted ? "COMPLETED" : (isPunchedIn ? "ON SHIFT" : "OFF SHIFT");
+        final String buttonText = isShiftCompleted ? "Punch Out" : (isPunchedIn ? "Punch-Out" : "Punch-In");
+        final Color statusBg = isShiftCompleted ? Colors.grey.shade200 : (isPunchedIn ? ColorResource.greenBackground : Colors.orange.shade50);
+        final Color statusColor = isShiftCompleted ? Colors.grey.shade700 : (isPunchedIn ? Colors.green.shade700 : Colors.orange.shade800);
+
+        return Scaffold(
+          body: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Stack(
+                clipBehavior: Clip.none,
                 children: [
-                  Stack(
-                    clipBehavior: Clip.none,
-                    children: [
-                      SizedBox(
-                        height: MediaQuery.of(context).size.height * 0.854,
-                        width: MediaQuery.of(context).size.width,
+                  SizedBox(
+                    height: MediaQuery.of(context).size.height * 0.854,
+                    width: MediaQuery.of(context).size.width,
+                  ),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 15),
+                    height: 200,
+                    width: double.infinity,
+                    decoration: BoxDecoration(
+                      color: ColorResource.button1,
+                      borderRadius: const BorderRadius.only(
+                        bottomLeft: Radius.circular(70),
+                        bottomRight: Radius.circular(70),
                       ),
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 15),
-                        height: 200,
-                        width: double.infinity,
-                        decoration: BoxDecoration(
-                          color: ColorResource.button1,
-                          borderRadius: const BorderRadius.only(
-                            bottomLeft: Radius.circular(70),
-                            bottomRight: Radius.circular(70),
-                          ),
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const SizedBox(height: 60),
+                        Row(
                           children: [
-                            const SizedBox(height: 60),
-                            Row(
-                              children: [
-                                GestureDetector(
-                                  onTap: () {
-                                    navPush(context: context, action: ProfileScreen(),);
-                                  },
-                                  child: Row(
-                                    children: [
-                                      Container(
-                                        height: 40,
-                                        width: 40,
-                                        decoration: BoxDecoration(
-                                          color: ColorResource.primaryColor,
-                                          borderRadius: BorderRadius.circular(
-                                            50,
-                                          ),
-                                        ),
-                                        child: const Icon(
+                            GestureDetector(
+                              onTap: () {
+                                navPush(
+                                  context: context,
+                                  action: ProfileScreen(),
+                                );
+                              },
+                              child: Row(
+                                children: [
+
+                                  Container(
+                                    height: 40,
+                                    width: 40,
+                                    decoration: BoxDecoration(
+                                      color: ColorResource.primaryColor,
+                                      borderRadius: BorderRadius.circular(50),
+                                    ),
+                                    clipBehavior: Clip.antiAlias,
+                                    child: Builder(
+                                      builder: (context) {
+                                        final String? profileImage = profileprovider
+                                            .getProfileModel
+                                            ?.data
+                                            ?.profilePhoto;
+
+                                        if (profileImage != null &&
+                                            profileImage.isNotEmpty) {
+                                          return Image.network(
+                                            profileImage,
+                                            height: 40,
+                                            width: 40,
+                                            fit: BoxFit.cover,
+                                            errorBuilder: (context, error, stackTrace) {
+                                              return const Icon(
+                                                Icons.person,
+                                                color: Colors.white,
+                                                size: 25,
+                                              );
+                                            },
+                                          );
+                                        }
+
+                                        return const Icon(
                                           Icons.person,
                                           color: Colors.white,
-                                        ),
+                                          size: 25,
+                                        );
+                                      },
+                                    ),
+                                  ),
+                                  const SizedBox(width: 10),
+                                  Column(
+                                    crossAxisAlignment:
+                                    CrossAxisAlignment.start,
+                                    children: [
+                                      CustomText(
+                                        getGreeting(),
+                                        size: 12,
+                                        weight: FontWeight.w400,
+                                        color: ColorResource.white,
                                       ),
-                                      const SizedBox(width: 10),
-
-                                      Column(
-                                        crossAxisAlignment: CrossAxisAlignment.start,
-                                        children: [
-                                          CustomText(
-                                            getGreeting(),
-                                            size: 12,
-                                            weight: FontWeight.w400,
-                                            color: ColorResource.white,
-                                          ),
-                                          CustomText(
-                                            profileprovider.getProfileModel?.data?.fullName ?? "",
-                                            size: 16,
-                                            weight: FontWeight.w600,
-                                            color: ColorResource.white,
-                                          ),
-                                        ],
+                                      CustomText(
+                                        profileprovider.getProfileModel?.data
+                                            ?.fullName ??
+                                            "",
+                                        size: 16,
+                                        weight: FontWeight.w600,
+                                        color: ColorResource.white,
                                       ),
                                     ],
                                   ),
-                                ),
-
-                                const Spacer(),
-                                CustomImageView(
-                                  imagePath: AppImages.bellImage,
-                                  height: 40,
-                                  width: 40,
-                                  fit: BoxFit.cover,
-                                ),
-                              ],
+                                ],
+                              ),
+                            ),
+                            const Spacer(),
+                            GestureDetector(
+                              onTap: () {
+                                navPush(
+                                  context: context,
+                                  action: NotificationScreen(),
+                                );
+                              },
+                              child: CustomImageView(
+                                imagePath: AppImages.bellImage,
+                                height: 40,
+                                width: 40,
+                                fit: BoxFit.cover,
+                              ),
                             ),
                           ],
                         ),
-                      ),
-                      Positioned(
-                        top: 120,
-                        left: 20,
-                        right: 20,
-                        bottom: -40,
-                        child: SizedBox(
-                          height: MediaQuery.of(context).size.height * 0.9,
-                          width: MediaQuery.of(context).size.width,
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Container(
-                                padding: const EdgeInsets.all(15),
-                                decoration: ShapeDecoration(
-                                  color: ColorResource.white,
-                                  shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(16),
-                                  ),
-                                  shadows: [
-                                    BoxShadow(
-                                      color: Color(0x3F000000),
-                                      blurRadius: 18.40,
-                                      offset: Offset(19, -5),
-                                      spreadRadius: 0,
-                                    ),
-                                  ],
-                                ),
-                                child: BuildCardItem(//new file
-                                  timer: timerText,
-                                  shiftStatus: isPunchedIn ? "ON SHIFT" : "OFF SHIFT",
-                                  buttonText: isPunchedIn ? "Clock-Out" : "Clock-In",
-
-                                  // shift:
-                                  // "Shift ${formatTime(attendanceProvider.shiftStart ?? "00:00")} - "
-                                  //     "${formatTime(attendanceProvider.shiftEnd ?? "00:00")}",
-
-                                  shift:
-                                  "Shift ${displayShiftTime(attendanceProvider.shiftStart)} - "
-                                      "${displayShiftTime(attendanceProvider.shiftEnd)}",
-
-                                  isLoading: _isPunchingIn,
-
-                                  onTap: isPunchedIn
-                                      ? () {
-                                    punchOut(context);
-                                  }
-                                      : () {
-                                    getLocationData(context);
-                                  },
-                                ),
-
-                                // child: buildCardItem(
-                                //   timer: timerText,
-                                //   shiftStatus: isPunchedIn ? "ON SHIFT" : "OFF SHIFT",
-                                //   buttonText: isPunchedIn ? "Clock-Out" : "Clock-In",
-                                //   shift: "Shift ${formatTime(attendanceProvider.shiftStart ?? "00:00")} - ""${formatTime(attendanceProvider.shiftEnd ?? "00:00")}",
-                                //   onTap: isPunchedIn ? () {punchOut(context);} : () {getLocationData(context);},
-                                // ),
+                      ],
+                    ),
+                  ),
+                  Positioned(
+                    top: 120,
+                    left: 20,
+                    right: 20,
+                    bottom: -40,
+                    child: SizedBox(
+                      height: MediaQuery.of(context).size.height * 0.9,
+                      width: MediaQuery.of(context).size.width,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.all(15),
+                            decoration: ShapeDecoration(
+                              color: ColorResource.white,
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(16),
                               ),
-                              SizedBox(height: 10),
-                              Expanded(
-                                child: SingleChildScrollView(
-                                  child: Column(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
+                              shadows: const [
+                                BoxShadow(
+                                  color: Color(0x3F000000),
+                                  blurRadius: 18.40,
+                                  offset: Offset(19, -5),
+                                  spreadRadius: 0,
+                                ),
+                              ],
+                            ),
+                            child: BuildCardItem(
+                              timer: timerText,
+                              shiftStatus: statusText,
+                              buttonText: buttonText,
+                              shift:
+                              "Shift ${displayShiftTime(attendanceProvider.shiftStart)} - "
+                                  "${displayShiftTime(attendanceProvider.shiftEnd)}",
+                              isLoading: _isPunchingIn || _isPunchingOut,
+                              isDisabled: isShiftCompleted,
+                              statusBgColor: statusBg,
+                              statusTextColor: statusColor,
+                              onTap: isShiftCompleted
+                                  ? null
+                                  : (isPunchedIn
+                                  ? () => punchOut(context)
+                                  : () => getLocationData(context)),
+                            ),
+                          ),
+                          const SizedBox(height: 10),
+                          Expanded(
+                            child: SingleChildScrollView(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  hedingTitle(title: 'Reporting Head'),
+                                  const SizedBox(height: 10),
+                                  reportHead(
+                                    title: homeProvder.homeModel?.data
+                                        ?.reportingHead?.name ??
+                                        "N/A",
+                                    subTitle: homeProvder.homeModel?.data
+                                        ?.reportingHead?.designation ??
+                                        "N/A",
+                                    email: homeProvder.homeModel?.data
+                                        ?.reportingHead?.email ??
+                                        "N/A",
+                                    mobileNumber:
+                                    '+91 ${homeProvder.homeModel?.data?.reportingHead?.phone ?? "N/A"}',
+                                  ),
+                                  const SizedBox(height: 10),
+                                  hedingTitle(title: 'Main Menu'),
+                                  const SizedBox(height: 10),
+                                  Row(
+                                    mainAxisAlignment:
+                                    MainAxisAlignment.spaceAround,
                                     children: [
-                                      hedingTitle(title: 'Reporting Head'),
-                                      SizedBox(height: 10),
-                                      reportHead(
-                                        title: homeProvder.homeModel?.data?.reportingHead?.name ?? "N/A",
-                                        subTitle: homeProvder.homeModel?.data?.reportingHead?.designation ?? "N/A",
-                                        email: homeProvder.homeModel?.data?.reportingHead?.email ?? "N/A",
-                                        mobileNumber: '+91 ${homeProvder.homeModel?.data?.reportingHead?.phone ?? "N/A"}',
+                                      mainMenu(
+                                        onTap: () {
+                                          navPush(
+                                            context: context,
+                                            action: HrReportsScreen(),
+                                          );
+                                        },
+                                        title: 'HR REPORTS',
+                                        image: AppImages.hrReport,
+                                        color: ColorResource.menu1,
                                       ),
-                                      SizedBox(height: 10),
-                                      hedingTitle(title: 'Main Menu'),
-                                      SizedBox(height: 10),
-                                      Row(
-                                        mainAxisAlignment: MainAxisAlignment.spaceAround,
-                                        children: [
-                                          mainMenu(
-                                            onTap: () {
-                                              navPush(context: context, action: HrReportsScreen(),);
-                                            },
-                                            title: 'HR REPORTS', image: AppImages.hrReport, color: ColorResource.menu1,
-                                          ),
-                                          mainMenu(
-                                            onTap: () {
-                                              navPush(context: context, action: HolidaysScreen(),);
-                                            },
-                                            title: 'HOLIDAYS', image: AppImages.holiday, color: ColorResource.menu2,
-                                          ),
-                                          mainMenu(
-                                            onTap: () {
-                                              navPush(context: context, action: ReimbursementScreen(),);
-                                            },
-                                            title: 'REIMBURSEMENT', image: AppImages.remebe, color: ColorResource.menu3,
-                                          ),
-                                        ],
+                                      mainMenu(
+                                        onTap: () {
+                                          navPush(
+                                            context: context,
+                                            action: HolidaysScreen(),
+                                          );
+                                        },
+                                        title: 'HOLIDAYS',
+                                        image: AppImages.holiday,
+                                        color: ColorResource.menu2,
                                       ),
-                                      SizedBox(height: 15),
-                                      Row(
-                                        mainAxisAlignment: MainAxisAlignment.spaceAround,
-                                        children: [
-                                          mainMenu(
-                                            onTap: () {
-                                              navPush(context: context, action: ProjectScreen(),);
-                                            },
-                                            title: 'PROJECTS', image: AppImages.project, color: ColorResource.menu4,
-                                          ),
-                                          mainMenu(
-                                            onTap: () {
-                                              navPush(context: context, action: TicketScreen(),);
-                                            },
-                                            title: 'TICKETS', image: AppImages.ticket, color: ColorResource.menu5,
-                                          ),
-                                          mainMenu(
-                                            onTap: () {
-                                              navPush(context: context, action: TasksScreen(),);
-                                            },
-                                            title: 'TASKS', image: AppImages.task, color: ColorResource.menu6,
-                                          ),
-                                        ],
+                                      mainMenu(
+                                        onTap: () {
+                                          navPush(
+                                            context: context,
+                                            action: ReimbursementScreen(),
+                                          );
+                                        },
+                                        title: 'REIMBURSEMENT',
+                                        image: AppImages.remebe,
+                                        color: ColorResource.menu3,
                                       ),
-                                      SizedBox(height: 10),
-                                      hedingTitle(title: 'Announcements'),
-                                      SizedBox(height: 10),
-                                      Announecement(
-                                        image: AppImages.announcement,
-                                        title: 'Townhall Meeting Today',
-                                        subTitle: 'Join at 4:00 PM in the Main\nCafeteria',
-                                      ),
-                                      SizedBox(height: 10,)
                                     ],
                                   ),
-                                ),
+                                  const SizedBox(height: 15),
+                                  Row(
+                                    mainAxisAlignment:
+                                    MainAxisAlignment.spaceAround,
+                                    children: [
+                                      mainMenu(
+                                        onTap: () {
+                                          navPush(
+                                            context: context,
+                                            action: ProjectScreen(),
+                                          );
+                                        },
+                                        title: 'PROJECTS',
+                                        image: AppImages.project,
+                                        color: ColorResource.menu4,
+                                      ),
+                                      mainMenu(
+                                        onTap: () {
+                                          navPush(
+                                            context: context,
+                                            action: TicketScreen(),
+                                          );
+                                        },
+                                        title: 'TICKETS',
+                                        image: AppImages.ticket,
+                                        color: ColorResource.menu5,
+                                      ),
+                                      mainMenu(
+                                        onTap: () {
+                                          navPush(
+                                            context: context,
+                                            action: TasksScreen(),
+                                          );
+                                        },
+                                        title: 'TASKS',
+                                        image: AppImages.task,
+                                        color: ColorResource.menu6,
+                                      ),
+                                    ],
+                                  ),
+                                  const SizedBox(height: 10),
+                                  hedingTitle(title: 'Announcements'),
+                                  const SizedBox(height: 10),
+                                  Announecement(
+                                    image: AppImages.announcement,
+                                    title: 'Townhall Meeting Today',
+                                    subTitle:
+                                    'Join at 4:00 PM in the Main\nCafeteria',
+                                  ),
+                                  const SizedBox(height: 10),
+                                ],
                               ),
-                            ],
+                            ),
                           ),
-                        ),
+                        ],
                       ),
-                    ],
+                    ),
                   ),
-                  const SizedBox(height: 40),
                 ],
               ),
-            );
-          },
+              const SizedBox(height: 40),
+            ],
+          ),
+        );
+      },
     );
   }
 }

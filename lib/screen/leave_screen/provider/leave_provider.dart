@@ -1,6 +1,8 @@
+
 import 'dart:io';
+
 import 'package:flutter/material.dart';
-import '../../../widget/custom_tost.dart';
+
 import '../model/leaveModel.dart';
 import '../model/leave_type_model.dart';
 import '../model/withdrawnmodel.dart';
@@ -59,51 +61,12 @@ class LeaveProvider with ChangeNotifier {
     notifyListeners();
   }
 
-//   Future<void> applyLeaveData({
-//     required String leave_type_id,
-//     required String start_date,
-//     required String end_date,
-//     required String reason,
-//     required int is_half_day,
-//     File? attachment,
-//     // String? oldProfileImage,
-// }) async {
-//
-//
-//     try {
-//       isLoading = true;
-//       notifyListeners();
-//
-//       final response = await _repo.applyLeave(
-//         leave_type_id: leave_type_id,
-//         start_date: start_date,
-//         end_date: end_date,
-//         reason: reason,
-//         is_half_day: is_half_day,
-//         attachment: attachment,
-//       );
-//
-//       if (response.status == true) {
-//         // success = true;
-//         print("✅ Leave Applied Successfully");
-//       } else {
-//         // errorMessage = response.message;
-//       }
-//     } catch (e) {
-//       // errorMessage = e.toString();
-//     } finally {
-//       isLoading = false;
-//       notifyListeners();
-//     }
-//   }
-
-  Future<bool> applyLeaveData({
-    required BuildContext context,
+  Future<({bool status, String message})> applyLeaveData({
     required String leave_type_id,
     required String start_date,
     required String end_date,
     required String reason,
-    required int is_half_day,
+    required bool is_half_day,
     File? attachment,
   }) async {
     try {
@@ -120,40 +83,26 @@ class LeaveProvider with ChangeNotifier {
       );
 
       if (response.status == true) {
-        if (context.mounted) {
-          CustomToast.show(
-            context,
-            message: response.message ?? "Leave Applied Successfully",
-            type: ToastType.success,
-          );
-        }
-        return true;
+        await getLeaveData();
+        return (
+        status: true,
+        message: response.message ?? "Leave Applied Successfully",
+        );
       } else {
-        if (context.mounted) {
-          CustomToast.show(
-            context,
-            message: response.message ?? "Failed to apply leave",
-            type: ToastType.error,
-          );
-        }
-        return false;
-      }
-    } catch (e) {
-      // Exception string ko clean karke toast me dikhayein
-      final cleanMessage = e.toString().replaceAll("Exception: ", "");
-      if (context.mounted) {
-        CustomToast.show(
-          context,
-          message: cleanMessage,
-          type: ToastType.error,
+        return (
+        status: false,
+        message: response.message ?? "Failed to apply leave",
         );
       }
-      return false;
+    } catch (e) {
+      return (
+      status: false,
+      message: e.toString().replaceAll("Exception:", "").trim(),
+      );
     } finally {
       isLoading = false;
       notifyListeners();
     }
   }
-
 
 }

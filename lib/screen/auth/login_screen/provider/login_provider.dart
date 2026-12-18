@@ -1,5 +1,11 @@
+//
+// import 'dart:io';
+// import 'package:device_info_plus/device_info_plus.dart';
+// import 'package:firebase_messaging/firebase_messaging.dart';
 // import 'package:flutter/material.dart';
 // import 'package:shared_preferences/shared_preferences.dart';
+// import '../../../../services/notification_service.dart';
+// import '../../../../widget/custom_tost.dart';
 // import '../../../bottom_bar/ui/bottom_bar_screen.dart';
 // import '../model/login_model.dart';
 // import '../repo/login_repo.dart';
@@ -8,105 +14,184 @@
 //   final _repo = LoginRepository();
 //   bool loading = false;
 //   LoginModel? otpModel;
-//   TextEditingController emailController = TextEditingController();
-//   TextEditingController passController = TextEditingController();
-//   Future<void> sendOtpProvider(BuildContext context) async {
+//   final TextEditingController emailController = TextEditingController();
+//   final TextEditingController passController = TextEditingController();
+//   final String? fcmToken =
+//       NotificationService.instance.fcmToken ??
+//           await NotificationService.instance.getToken();
+//   /// Fetch FCM token, Device ID, and Device Model safely
+//   Future _getDeviceAndFcmDetails() async {
+//     String fcmToken = "";
+//     String deviceId = "";
+//     String deviceModel = "";
+//
+//     // 1. Get FCM Token
+//     try {
+//       fcmToken = await FirebaseMessaging.instance.getToken() ?? "";
+//     } catch (e) {
+//       debugPrint("FCM Token Fetch Error: $e");
+//     }
+//
+//     // 2. Get Device ID & Device Model
+//     try {
+//       final deviceInfo = DeviceInfoPlugin();
+//       if (Platform.isAndroid) {
+//         final androidInfo = await deviceInfo.androidInfo;
+//         deviceId = androidInfo.id;
+//         deviceModel = "${androidInfo.brand} ${androidInfo.model}".trim();
+//       } else if (Platform.isIOS) {
+//         final iosInfo = await deviceInfo.iosInfo;
+//         deviceId = iosInfo.identifierForVendor ?? "";
+//         deviceModel = iosInfo.utsname.machine;
+//       }
+//     } catch (e) {
+//       debugPrint("Device Info Fetch Error: $e");
+//     }
+//
+//     return {
+//       "fcm_token": fcmToken,
+//       "device_id": deviceId,
+//       "device_model": deviceModel,
+//     };
+//   }
+//
+//   Future<void> sendOtpProvider(
+//       BuildContext context, {
+//         required bool isRememberChecked,
+//       }) async {
 //     String username = emailController.text.trim();
 //     String password = passController.text.trim();
-//     if (username.isEmpty || password.isEmpty) {
-//       ScaffoldMessenger.of(context).showSnackBar(
-//         const SnackBar(content: Text("Please enter username & password")),
+//
+//     // 1. Email / ID check
+//     if (username.isEmpty) {
+//       CustomToast.show(
+//         context,
+//         message: "Please enter your Email / Employee ID",
+//         type: ToastType.warning,
 //       );
 //       return;
 //     }
+//
+//     // 2. Password check
+//     if (password.isEmpty) {
+//       CustomToast.show(
+//         context,
+//         message: "Please enter your password",
+//         type: ToastType.warning,
+//       );
+//       return;
+//     }
+//
+//     // 3. Checkbox required check
+//     if (!isRememberChecked) {
+//       CustomToast.show(
+//         context,
+//         message: "Please check Remember Me to continue",
+//         type: ToastType.warning,
+//       );
+//       return;
+//     }
+//
 //     try {
 //       loading = true;
 //       notifyListeners();
-//       var response = await _repo.sendOtp(username, password);
-//       print("FULL LOGIN API RESPONSE: $response");
+//
+//       // Fetch FCM & Device info before calling login API
+//       final deviceDetails = await _getDeviceAndFcmDetails();
+//
+//       var response = await _repo.sendOtp(
+//         username: username,
+//         password: password,
+//         fcmToken: deviceDetails["fcm_token"] ?? "",
+//         deviceId: deviceDetails["device_id"] ?? "",
+//         deviceModel: deviceDetails["device_model"] ?? "",
+//       );
+//
 //       otpModel = LoginModel.fromJson(response);
+//
+//       if (!context.mounted) return;
+//
 //       if (otpModel?.status == true && otpModel?.data != null) {
 //         final company = otpModel!.data!.company;
 //         if (company == null) {
-//           throw Exception("Company data is null");
+//           throw Exception("Company data not found");
 //         }
-//         String token = otpModel?.data?.token ?? "";
-//         String companyName = company.companyName ?? "";
-//         String tradingName = company.tradingName ?? "";
-//         String email = company.email ?? "";
-//         String contactNo = company.contactNo ?? "";
-//         String website = company.website ?? "";
-//         double officeLatitude = company.officeLatitude ?? 0.0;
-//         double officeLongitude = company.officeLongitude ?? 0.0;
-//         double attendanceRadius =
-//         (company.attendanceRadius ?? 0).toDouble();
-//         bool allowOutsideLocation =
-//             company.allowOutsideLocation ?? false;
-//         print("====== DEBUG COMPANY DATA ======");
-//         print("Lat: $officeLatitude");
-//         print("Lng: $officeLongitude");
-//         print("Radius: $attendanceRadius");
-//         print("AllowOutside: $allowOutsideLocation");
-//         print("================================");
+//
 //         final prefs = await SharedPreferences.getInstance();
-//         await prefs.setString('auth_token', token);
-//         await prefs.setString('company_name', companyName);
-//         await prefs.setString('tradingName', tradingName);
-//         await prefs.setString('email', email);
-//         await prefs.setString('contactNo', contactNo);
-//         await prefs.setString('website', website);
-//         await prefs.setDouble('officeLatitude', officeLatitude);
-//         await prefs.setDouble('officeLongitude', officeLongitude);
-//         await prefs.setDouble('attendanceRadius', attendanceRadius);
-//         await prefs.setBool('allowOutsideLocation', allowOutsideLocation);
-//         print("=========== STORED DATA ===========");
-//         print("TOKEN: ${prefs.getString('auth_token')}");
-//         print("Company Name: ${prefs.getString('company_name')}");
-//         print("Office Latitude: ${prefs.getDouble('officeLatitude')}");
-//         print("Office Longitude: ${prefs.getDouble('officeLongitude')}");
-//         print("Attendance Radius: ${prefs.getDouble('attendanceRadius')}");
-//         print("Allow Outside Location: ${prefs.getBool('allowOutsideLocation')}");
-//         print("===================================");
-//         ScaffoldMessenger.of(context).showSnackBar(
-//           SnackBar(content: Text(otpModel?.message ?? "Login Successful")),
+//         await prefs.setString('auth_token', otpModel?.data?.token ?? "");
+//         await prefs.setString('fcm_token', deviceDetails["fcm_token"] ?? "");
+//         await prefs.setString('device_id', deviceDetails["device_id"] ?? "");
+//         await prefs.setString('company_name', company.companyName ?? "");
+//         await prefs.setString('tradingName', company.tradingName ?? "");
+//         await prefs.setString('email', company.email ?? "");
+//         await prefs.setString('contactNo', company.contactNo ?? "");
+//         await prefs.setString('website', company.website ?? "");
+//         await prefs.setDouble('officeLatitude', company.officeLatitude ?? 0.0);
+//         await prefs.setDouble('officeLongitude', company.officeLongitude ?? 0.0);
+//         await prefs.setDouble(
+//           'attendanceRadius',
+//           (company.attendanceRadius ?? 0).toDouble(),
 //         );
+//         await prefs.setBool(
+//           'allowOutsideLocation',
+//           company.allowOutsideLocation ?? false,
+//         );
+//
 //         if (!context.mounted) return;
+//
+//         CustomToast.show(
+//           context,
+//           message: otpModel?.message ?? "Login Successful",
+//           type: ToastType.success,
+//         );
+//
 //         WidgetsBinding.instance.addPostFrameCallback((_) {
 //           Navigator.pushReplacement(
 //             context,
-//             MaterialPageRoute(
-//               builder: (context) => const MainScreen(),
-//             ),
+//             MaterialPageRoute(builder: (context) => const MainScreen()),
 //           );
 //         });
-//
 //       } else {
-//         ScaffoldMessenger.of(context).showSnackBar(
-//           SnackBar(content: Text(otpModel?.message ?? "Login Failed")),
+//         CustomToast.show(
+//           context,
+//           message: otpModel?.message ?? "Login Failed",
+//           type: ToastType.error,
 //         );
 //       }
-//
-//     } catch (e, stackTrace) {
-//       print("LOGIN ERROR: $e");
-//       print("STACK TRACE: $stackTrace");
-//       ScaffoldMessenger.of(context).showSnackBar(
-//         SnackBar(content: Text("Error: ${e.toString()}")),
+//     } catch (e) {
+//       if (!context.mounted) return;
+//       CustomToast.show(
+//         context,
+//         message: e.toString().replaceFirst("Exception: ", ""),
+//         type: ToastType.error,
 //       );
-//
 //     } finally {
 //       loading = false;
 //       notifyListeners();
 //     }
 //   }
+//
+//   @override
+//   void dispose() {
+//     emailController.dispose();
+//     passController.dispose();
+//     super.dispose();
+//   }
 // }
 
+
+import 'dart:async';
+import 'dart:io';
+
+import 'package:device_info_plus/device_info_plus.dart';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+import '../../../../services/notification_service.dart';
 import '../../../../widget/custom_tost.dart';
 import '../../../bottom_bar/ui/bottom_bar_screen.dart';
 import '../model/login_model.dart';
 import '../repo/login_repo.dart';
-
 
 class LoginProvider with ChangeNotifier {
   final _repo = LoginRepository();
@@ -115,92 +200,51 @@ class LoginProvider with ChangeNotifier {
   final TextEditingController emailController = TextEditingController();
   final TextEditingController passController = TextEditingController();
 
-  // Future<void> sendOtpProvider(BuildContext context) async {
-  //   String username = emailController.text.trim();
-  //   String password = passController.text.trim();
-  //
-  //   // Required field validation
-  //   if (username.isEmpty) {
-  //     CustomToast.show(
-  //       context,
-  //       message: "Please enter your Email / Employee ID",
-  //       type: ToastType.warning,
-  //     );
-  //     return;
-  //   }
-  //
-  //   if (password.isEmpty) {
-  //     CustomToast.show(
-  //       context,
-  //       message: "Please enter your password",
-  //       type: ToastType.warning,
-  //     );
-  //     return;
-  //   }
-  //
-  //   try {
-  //     loading = true;
-  //     notifyListeners();
-  //
-  //     var response = await _repo.sendOtp(username, password);
-  //     otpModel = LoginModel.fromJson(response);
-  //
-  //     if (!context.mounted) return;
-  //
-  //     if (otpModel?.status == true && otpModel?.data != null) {
-  //       final company = otpModel!.data!.company;
-  //       if (company == null) {
-  //         throw Exception("Company data not found");
-  //       }
-  //
-  //       final prefs = await SharedPreferences.getInstance();
-  //       await prefs.setString('auth_token', otpModel?.data?.token ?? "");
-  //       await prefs.setString('company_name', company.companyName ?? "");
-  //       await prefs.setString('tradingName', company.tradingName ?? "");
-  //       await prefs.setString('email', company.email ?? "");
-  //       await prefs.setString('contactNo', company.contactNo ?? "");
-  //       await prefs.setString('website', company.website ?? "");
-  //       await prefs.setDouble('officeLatitude', company.officeLatitude ?? 0.0);
-  //       await prefs.setDouble('officeLongitude', company.officeLongitude ?? 0.0);
-  //       await prefs.setDouble('attendanceRadius', (company.attendanceRadius ?? 0).toDouble());
-  //       await prefs.setBool('allowOutsideLocation', company.allowOutsideLocation ?? false);
-  //
-  //       if (!context.mounted) return;
-  //
-  //       CustomToast.show(
-  //         context,
-  //         message: otpModel?.message ?? "Login Successful",
-  //         type: ToastType.success,
-  //       );
-  //
-  //       WidgetsBinding.instance.addPostFrameCallback((_) {
-  //         Navigator.pushReplacement(
-  //           context,
-  //           MaterialPageRoute(builder: (context) => const MainScreen()),
-  //         );
-  //       });
-  //     } else {
-  //       CustomToast.show(
-  //         context,
-  //         message: otpModel?.message ?? "Login Failed",
-  //         type: ToastType.error,
-  //       );
-  //     }
-  //   } catch (e) {
-  //     if (!context.mounted) return;
-  //     CustomToast.show(
-  //       context,
-  //       message: e.toString().replaceFirst("Exception: ", ""),
-  //       type: ToastType.error,
-  //     );
-  //   } finally {
-  //     loading = false;
-  //     notifyListeners();
-  //   }
-  // }
-// login_provider.dart
+  /// Fetch FCM token, Device ID, and Device Model safely
+  Future _getDeviceAndFcmDetails() async {
+    String fcmToken = "";
+    String deviceId = "";
+    String deviceModel = "";
 
-  Future<void> sendOtpProvider(BuildContext context, {required bool isRememberChecked}) async {
+    // 1. Get FCM Token via NotificationService (uses cached token if available)
+    try {
+      String? token = NotificationService.instance.fcmToken;
+      if (token == null || token.isEmpty) {
+        token = await NotificationService.instance.getToken();
+      }
+      fcmToken = token ?? "";
+      debugPrint("FCM Token (Login): $fcmToken");
+    } catch (e) {
+      debugPrint("FCM Token Fetch Error: $e");
+    }
+
+    // 2. Get Device ID & Device Model
+    try {
+      final deviceInfo = DeviceInfoPlugin();
+      if (Platform.isAndroid) {
+        final androidInfo = await deviceInfo.androidInfo;
+        deviceId = androidInfo.id;
+        deviceModel = "${androidInfo.brand} ${androidInfo.model}".trim();
+      } else if (Platform.isIOS) {
+        final iosInfo = await deviceInfo.iosInfo;
+        deviceId = iosInfo.identifierForVendor ?? "";
+        deviceModel = iosInfo.utsname.machine;
+      }
+    } catch (e) {
+      debugPrint("Device Info Fetch Error: $e");
+    }
+
+    return {
+      "fcm_token": fcmToken,
+      "device_id": deviceId,
+      "device_model": deviceModel,
+    };
+  }
+
+  Future<void> sendOtpProvider(
+      BuildContext context, {
+        required bool isRememberChecked,
+      }) async {
     String username = emailController.text.trim();
     String password = passController.text.trim();
 
@@ -238,7 +282,20 @@ class LoginProvider with ChangeNotifier {
       loading = true;
       notifyListeners();
 
-      var response = await _repo.sendOtp(username, password);
+      // Fetch FCM & Device info before calling login API
+      final deviceDetails = await _getDeviceAndFcmDetails();
+      final fcmToken = deviceDetails["fcm_token"] ?? "";
+      final deviceId = deviceDetails["device_id"] ?? "";
+      final deviceModel = deviceDetails["device_model"] ?? "";
+
+      final response = await _repo.sendOtp(
+        username: username,
+        password: password,
+        fcmToken: fcmToken,
+        deviceId: deviceId,
+        deviceModel: deviceModel,
+      );
+
       otpModel = LoginModel.fromJson(response);
 
       if (!context.mounted) return;
@@ -251,6 +308,8 @@ class LoginProvider with ChangeNotifier {
 
         final prefs = await SharedPreferences.getInstance();
         await prefs.setString('auth_token', otpModel?.data?.token ?? "");
+        await prefs.setString('fcm_token', fcmToken);
+        await prefs.setString('device_id', deviceId);
         await prefs.setString('company_name', company.companyName ?? "");
         await prefs.setString('tradingName', company.tradingName ?? "");
         await prefs.setString('email', company.email ?? "");
@@ -258,8 +317,14 @@ class LoginProvider with ChangeNotifier {
         await prefs.setString('website', company.website ?? "");
         await prefs.setDouble('officeLatitude', company.officeLatitude ?? 0.0);
         await prefs.setDouble('officeLongitude', company.officeLongitude ?? 0.0);
-        await prefs.setDouble('attendanceRadius', (company.attendanceRadius ?? 0).toDouble());
-        await prefs.setBool('allowOutsideLocation', company.allowOutsideLocation ?? false);
+        await prefs.setDouble(
+          'attendanceRadius',
+          (company.attendanceRadius ?? 0).toDouble(),
+        );
+        await prefs.setBool(
+          'allowOutsideLocation',
+          company.allowOutsideLocation ?? false,
+        );
 
         if (!context.mounted) return;
 
@@ -270,6 +335,7 @@ class LoginProvider with ChangeNotifier {
         );
 
         WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!context.mounted) return;
           Navigator.pushReplacement(
             context,
             MaterialPageRoute(builder: (context) => const MainScreen()),
@@ -294,6 +360,7 @@ class LoginProvider with ChangeNotifier {
       notifyListeners();
     }
   }
+
   @override
   void dispose() {
     emailController.dispose();

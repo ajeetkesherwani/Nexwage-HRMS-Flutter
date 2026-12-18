@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "131182425234",
+    "project_id": "nexwages",
+    "storage_bucket": "nexwages.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:131182425234:android:a475612390a23738dc624b",
+        "android_client_info": {
+          "package_name": "com.hrms.nexwage"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCdaXOS96sLst53BiF_fO6Urgua_KAtwwM"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

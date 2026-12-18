@@ -852,16 +852,14 @@ class ProfileProvider with ChangeNotifier {
         profile_photo: profile_photo,
       );
 
+      getProfileData();
+
       print("API Response Status: ${response.status}");
       print("API Response Message: ${response.message}");
 
-      if (response.status == true) {
-        return true;
-      } else {
-        return false;
-      }
+      return response.status == true;
     } catch (e) {
-      print("Experience Post Error: $e");
+      print("Profile Post Error: $e");
       return false;
     } finally {
       isLoading = false;

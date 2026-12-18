@@ -58,58 +58,14 @@ class LeaveRepository {
     }
   }
 
-  // Future<ApplyLeaveModel> applyLeave({
-  //   required String leave_type_id,
-  //   required String start_date,
-  //   required String end_date,
-  //   required String reason,
-  //   required int is_half_day,
-  //   File? attachment,
-  //   String? oldProfileImage,
-  // }) async {
-  //   final url = AppUrl.applyLeave;
-  //
-  //   try {
-  //     final fields = {
-  //       "leave_type_id": leave_type_id,
-  //       "start_date": start_date,
-  //       "end_date": end_date,
-  //       "reason": reason,
-  //       "is_half_day": is_half_day.toString(),
-  //     };
-  //
-  //     if (attachment == null && oldProfileImage != null) {
-  //       fields["attachment"] = oldProfileImage;
-  //     }
-  //     final files = <String, File>{};
-  //     if (attachment != null) {
-  //       files["attachment"] = attachment;
-  //     }
-  //     if (kDebugMode) {
-  //       log("📤 Fields => $fields");
-  //       log("🖼 Files => ${files.keys}");
-  //     }
-  //
-  //     final response =
-  //     await _apiService.patchMultipartMultiImageApiWithToken(
-  //       url: url,
-  //       fields: fields,
-  //       files: files,
-  //     );
-  //     return ApplyLeaveModel.fromJson(response);
-  //   } catch (e) {
-  //     log(" Apply Leave API Error => $e");
-  //     rethrow;
-  //   }
-  // }
-
   Future<ApplyLeaveModel> applyLeave({
     required String leave_type_id,
     required String start_date,
     required String end_date,
     required String reason,
-    required int is_half_day,
+    required bool is_half_day,
     File? attachment,
+    String? oldProfileImage,
   }) async {
     final url = AppUrl.applyLeave;
 
@@ -119,23 +75,27 @@ class LeaveRepository {
         "start_date": start_date,
         "end_date": end_date,
         "reason": reason,
-        "is_half_day": is_half_day.toString(),
+        "is_half_day": is_half_day ? "1" : "0", // Backend aksar boolean string ("true") ki jagah 1/0 expect karta hai
       };
 
+      if (attachment == null && oldProfileImage != null) {
+        fields["attachment"] = oldProfileImage;
+      }
       final files = <String, File>{};
       if (attachment != null) {
         files["attachment"] = attachment;
       }
 
-      final response = await _apiService.postMultipartWithFiles(
+      // YAHAN NAYA POST METHOD CALL KAREIN
+      final response =
+      await _apiService.postMultipartMultiImageApiWithToken(
         url: url,
         fields: fields,
         files: files,
       );
-
       return ApplyLeaveModel.fromJson(response);
     } catch (e) {
-      log("Apply Leave API Error => $e");
+      log(" Apply Leave API Error => $e");
       rethrow;
     }
   }

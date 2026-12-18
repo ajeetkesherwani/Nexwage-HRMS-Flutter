@@ -21,7 +21,7 @@ class UpdateBankDetails extends StatefulWidget {
 class _UpdateBankDetailsState extends State<UpdateBankDetails> {
   final List<String> accountTypes = [
     'Current',
-    'Savings',
+    'Saving',
     'Salary',
   ];
 

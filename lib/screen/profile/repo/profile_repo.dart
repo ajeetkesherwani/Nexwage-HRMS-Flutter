@@ -492,53 +492,49 @@ class ProfileRepository {
     File? profile_photo,
     String? oldProfileImage,
   }) async {
-    final url = AppUrl.getProfile;
+    final String url = AppUrl.getProfile;
 
     try {
-      final fields = <String, String>{
+      final Map<String, dynamic> fields = {
         "first_name": first_name,
         "last_name": last_name,
       };
 
-      // Old image URL/path
+      // Old profile image, if no new image selected
       if (profile_photo == null &&
           oldProfileImage != null &&
           oldProfileImage.isNotEmpty) {
-        fields["attachment"] = oldProfileImage;
+        fields["profile_photo"] = oldProfileImage;
       }
 
-      final files = <String, File>{};
+      // Upload image with profile_photo key
+      final Map<String, File> files = {};
 
-      // New image
       if (profile_photo != null) {
-        files["attachment"] = profile_photo;
+        files["profile_photo"] = profile_photo;
       }
 
       if (kDebugMode) {
-        log("====================================");
-        log("PROFILE UPDATE");
+        log("========== PROFILE UPDATE ==========");
         log("URL => $url");
         log("Fields => $fields");
         log("Files => ${files.keys}");
 
         if (profile_photo != null) {
-          final sizeInBytes = await profile_photo.length();
-          final sizeInMb = sizeInBytes / (1024 * 1024);
+          final int sizeInBytes = await profile_photo.length();
+          final double sizeInMb = sizeInBytes / (1024 * 1024);
 
-          log("File => ${profile_photo.path}");
-          log(
-            "File Size => ${sizeInMb.toStringAsFixed(2)} MB",
-          );
+          log("File Path => ${profile_photo.path}");
+          log("File Size => ${sizeInMb.toStringAsFixed(2)} MB");
         }
 
-        log("====================================");
+        log("===================================");
       }
 
-      final response =
-      await _apiService.postMultipartApiWithToken(
+      final response = await _apiService.postMultipartApiWithToken(
         url: url,
         fields: fields,
-        files: files,
+        files: files.isNotEmpty ? files : null,
       );
 
       return PostProfileDataModel.fromJson(response);

@@ -25,18 +25,24 @@ class ReportRepository {
 
   Future<AnnualAttendanceResponse> getAnnualAttendance(data) async {
     try {
+      print('========== ANNUAL ATTENDANCE API ==========');
+      print('API URL: ${AppUrl.annualReport}');
+      print('Request Data: $data');
+
       final response = await _apiService.postApiWithToken(
         data,
         AppUrl.annualReport,
       );
-      print('response: $response');
+
+      print('API Response: $response');
+
       if (response != null) {
         return AnnualAttendanceResponse.fromJson(response);
       } else {
         throw Exception('Failed to load data: response is null');
       }
     } catch (e) {
-      print('Error fetching  data: $e');
+      print('Error fetching data: $e');
       rethrow;
     }
   }
