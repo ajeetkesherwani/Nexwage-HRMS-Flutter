@@ -70,6 +70,7 @@ import 'package:nexwage/screen/hr_reports/monthly_attendance/provider/report_pro
 import 'package:nexwage/screen/leave_screen/provider/leave_provider.dart';
 import 'package:nexwage/screen/notification/provider/notification_provider.dart';
 import 'package:nexwage/screen/profile/provider/profile_provider.dart';
+import 'package:nexwage/screen/project/provider/project_provider.dart';
 import 'package:nexwage/screen/reimbursement/provider/reimbursement_provider.dart';
 import 'package:nexwage/screen/splash/splash_screen.dart';
 import 'package:nexwage/screen/tasks/provider/taskProvider.dart';
@@ -115,6 +116,7 @@ class MyApp extends StatelessWidget {
         ChangeNotifierProvider(create: (_) => ReimbursementProvider()),
         ChangeNotifierProvider(create: (_) => TaskProvider()),
         ChangeNotifierProvider(create: (_) => NotificationProvider()),
+        ChangeNotifierProvider(create: (_) => ProjectProvider()),
       ],
       child: MaterialApp(
         navigatorKey: rootNavigatorKey,

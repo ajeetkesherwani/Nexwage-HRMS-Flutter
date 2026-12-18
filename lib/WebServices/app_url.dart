@@ -33,6 +33,7 @@ class AppUrl {
   static const String reimbursements = '$baseUrl/api/employee/reimbursements';
   static const String tasks = '$baseUrl/api/employee/tasks';
  static const String punchInInfo = '$baseUrl/api/employee/attendance/punch-in-info';
+ static const String projects = '$baseUrl/api/v1/employee/projects';
 
  static const String getNotifications = "$baseUrl/api/employee/notifications";
  static String markNotificationRead(String id) =>
